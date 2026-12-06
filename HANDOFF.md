@@ -1,207 +1,197 @@
 # HANDOFF: MTG-ESP Mini
 
-Read this first in a new chat. Then check `git log` for anything newer.
+Read this first in a new chat. Then README.md, then check `git log` for
+anything newer than this file.
 
 ## What this is
 
-Screenless MTG life counter for the ESP32-C3 SuperMini. It is a separate,
-small firmware that serves the MTG-ESP phone page. The game rules are
-ported from MTG-ESP's `knobby/src` (game.c, timer.c, stats.c, rename.c,
-damage_log.c, planechase.c), and the JSON matches `knobby_web.cpp`, so
-the page works unchanged apart from the edits listed in `page.h`.
+Screenless MTG life counter (commander, 1 to 8 players) for the ESP32-C3
+SuperMini. The board runs a Wi-Fi hotspot, can also join home Wi-Fi, and
+serves the MTG-ESP phone page; every player uses their own phone. The game
+rules are ported from MTG-ESP's `knobby/src` (game.c, timer.c, stats.c,
+rename.c, damage_log.c, planechase.c), and the JSON matches
+`knobby_web.cpp`, so the page started as MTG-ESP's page (changes listed
+at the top of `page.h`). Separate repo from MTG_knobby:
+https://github.com/1010220-xyz/mtg-esp-mini, branch `main`.
 
-## Current version: 0.1.05
+## How we work (the user's rules)
 
-Version numbers: 0.1.0 was the first build. From now on the last number
-counts up by one for every firmware build: 0.1.03, 0.1.04, ... (two
-digits, so 0.1.03 < 0.1.10; the comparisons read them as numbers).
-Before each push the user will build from, bump `MINI_VERSION` in
-`mtg_esp_mini/version.h` and note it here. A release tag is the same
-number with a v: `v0.1.03`.
-
-Builds so far:
-- 0.1.0: first build (2026-12-06), flashed, hotspot + home Wi-Fi worked.
-- 0.1.03: strongest-access-point Wi-Fi, BOOT logs on press, seating
-  screen, board pulls updates straight from GitHub Releases.
-  Seat numbering: seat 1 top left, then clockwise (table and seating map;
-  `L` in page.h, checked for 1-8 players in test_page.py). Differs from
-  MTG-ESP's layout, which follows the CrowPanel screen.
-  Hotspot password default is now `mini1234` (was `knobby1234`). A board
-  that saved the old default switches to `mini1234` at start-up (logged);
-  a password someone chose is kept.
-- 0.1.04: RELEASED 2026-12-06 with Actions → Release → Run workflow (run
-  47627107965: check, build, release, pages all green). Release v0.1.04 has
-  -update.bin (1,310,992 bytes) and -full.bin. Pages is on.
-  The update screen tells "no release on GitHub yet" (GitHub
-  answered 404, board's `norelease` or the phone's 404) apart from
-  "can't reach GitHub". Release workflow gets a Run workflow button.
-  Plan: release 0.1.04 with Run workflow; the board on 0.1.0 should find
-  it on Pages and install it by itself (old update path). 0.1.03 was built
-  but not released. The next release (0.1.05) then tests the board's new
-  GitHub Releases path.
-- 0.1.05: Me tab "Change seat" split into "Move to another seat" (seat
-  map, this phone follows) and "I'm not this player" (the old behaviour).
-  A move takes EVERYTHING with the player (user's call: as real-world as
-  possible): `swap_seats(a,b)` in game.cpp, request `/act?swap=a&with=b`.
-  Moves names, life, counters, commander damage dealt and taken (rows and
-  columns, partner too), partner, out/elimination, team, colour, result,
-  player clock; renumbers monarch, initiative, whose turn, round start,
-  pass undo, the life log (chart + undo) and the elimination source (for
-  bring back). An empty seat (P1..P8) keeps its number and colour. The
-  seating screen uses the same swap when moving a seated player. Saved
-  data format unchanged. Tests: 3 new game tests (23 total), page tests.
-  Seat shuffle still moves only who sits where (life stays with seats).
-  Also in 0.1.05 (board code, not compiled or run yet):
-  - Chip temperature (`temperatureRead()`, rough) on Setup → Device
-    (refreshes every 5 s there; "hot" note at 80 °C) and in the BOOT
-    status line.
-  - Option on /wifi: "Turn the hotspot off while on home Wi-Fi", saved as
-    NVS key `apoff` (separate, so the `wifi` record format is unchanged).
-    `ap_loop()`: hotspot off 60 s after home Wi-Fi comes up, back on at
-    once when it drops; short BOOT press = hotspot on for 10 min; BOOT
-    hold also clears the option. Device section shows the state.
-    To check: does home Wi-Fi stay connected when the hotspot is switched
-    off and on (mode AP_STA <-> STA)? Phones on the home network keep
-    working? Rescue press works?
-
-Status (2026-12-06): the first **Build Firmware** run passed (run
-47619090182): no compiler warnings, firmware 1,303,195 bytes (66% of one
-1.875 MB app slot), 61.7 KB RAM used by globals out of 320 KB. The build's
-size limit was 4 MB by mistake; it is now one app slot (1966080), so a
-build that's too big for updates over Wi-Fi fails instead. Next:
-1. (done) The build compiles.
-2. The user flashes `-full.bin` at 0x0 and sends the serial log. Work
-   through "To check on the first board" below.
-3. The user turns on Settings → Pages → Source: GitHub Actions (one-time).
-4. Once it works on the board: the user tags `v0.1.0` (pushing a tag from
-   the cloud workspace is refused, so give them the command).
-
-Changes since the first build (not on a board yet, need a new build):
-- Home Wi-Fi joins the strongest access point (see item 4 below).
-- BOOT short press logs status as soon as it's pressed (before, only if
-  released within 1 s, which was easy to miss), plus home Wi-Fi signal.
-- Rollback code checks CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE as well as the
-  old name CONFIG_APP_ROLLBACK_ENABLE.
-- Updates: the board pulls straight from GitHub Releases (API), with a
-  free-memory check (lowmem → phone) and a slot-size check (toobig → USB).
-  Not on a board yet: check the log line "[ota] latest release ..." and
-  that TLS to api.github.com and the release-file host works. Fake board
-  answers in test/serve.py (`/_otacheck?<json>`), tested in test_page.py.
-- Seating (phone page only, no firmware API change): after Start new game
-  a "Seat players" screen opens with a map of the table. Pick a saved name
-  or type a new one, then tap the seat. Tap a seated player to move them;
-  onto an occupied seat the two swap. Seats named P1..P8 count as empty.
-  "Clear all seats" resets names and colours. Also under Setup → Seats.
-  Tested in test_page.py. MTG-ESP's page could get the same screen.
-- `latest.json: HTTP 404` on the first board is expected: Pages isn't set
-  up and there's no release yet.
-
-Notes:
-- "Node.js 20 is deprecated" warnings on actions/upload-artifact@v4 and
-  setup-python@v5 are harmless (GitHub runs them on Node 24). Bump those
-  actions only after checking which newer versions exist.
 - The claude.ai Project's instructions are written for MTG_knobby
   (crowpanel-1.46 branch). For this repo: branch `main`, version in
-  `mtg_esp_mini/version.h` (MINI_VERSION), and the same working rules:
-  ask before building, code changes and PC tests are fine, the user builds
-  with Actions and sends logs, commit locally and push when asked.
+  `mtg_esp_mini/version.h` (`MINI_VERSION`).
+- Ask before building or compiling firmware. Code changes and the PC tests
+  in `test/` are fine without asking.
+- The user builds with GitHub Actions, flashes, and sends serial logs from
+  web.esphome.io. Opening the log there resets the board.
+- Commit locally; push only when the user asks.
+- Plain language: the user isn't a firmware developer.
+- Keep compiled libraries and build caches (the workflows cache the core
+  and its compiled objects).
+- Update this file with every version. Suggest a new chat when one gets
+  long, and offer to update this file first.
 
-Done and tested on a PC:
-- Game: life, group life changes (teams), commander and partner damage,
-  counters, elimination (0 life, 21 commander, 10 poison) plus bring-back
-  undo, undo last life change, results and per-name stats, teams, monarch,
-  initiative, day/night, saved names with remembered colours, made colours,
-  seat shuffle, turn timer, Turn Tracker, player clock, pass undo, random
-  first player, life chart, Planechase (including picking from the
-  Interplanar Tunnel on the phone).
-- Saving: settings (`cfg`), game (`game`) and Wi-Fi (`wifi`) in NVS
-  namespace `mtgmini`, about 2 s after a change. Clocks and the life log
-  carry over a restart.
-- `test/test_game.py`: 20 rule tests. `test/test_page.py`: clicks through
-  every tab in headless Chrome at 390x844 with no JS errors, plus the
-  phone-download update path and the file-picker path (GitHub faked).
+## Versions
 
-Board code (`mtg_esp_mini.ino`, which only compiles for the board):
-- The hotspot `MTG-Mini-XXXX` is always on (password `mini1234`,
-  192.168.4.1, sign-in page redirect, 8 phones max).
-- It optionally joins home Wi-Fi too (AP+STA), retrying after 5, 10, 20
-  and 30 s. mDNS name: `mtg-mini-xxxx.local`.
-- The `/wifi` page sets home Wi-Fi, the hotspot password and transmit
-  power (default 8.5 dBm), and can scan or forget a network. Saving
-  restarts the board.
-- LED GPIO8 (active low): 1 flash every 3 s, 2 on home Wi-Fi, a blink per
-  tap. BOOT GPIO9: hold 5 s to reset the Wi-Fi settings; short press logs
-  status.
-- Partitions: NVS 20 KB at 0x9000, otadata at 0xE000 (it has to be there:
-  the ESP32 tools write its start value at 0xE000), two app slots of
-  1.875 MB each, and a coredump area.
+The last number counts up by one for every firmware build the user makes:
+0.1.03, 0.1.04, 0.1.05, ... (two digits; the comparisons read them as
+numbers, so 0.1.09 < 0.1.10 < 0.1.100). Before each push the user will
+build or release from, bump `MINI_VERSION` and add a line below. A release
+tag is the same number with a v (`v0.1.04`).
 
-Updates over Wi-Fi (`ota.cpp`, Setup → Firmware updates on the page):
-- Order: the board asks the GitHub API (`MINI_API_LATEST`,
-  releases/latest) when it's on home Wi-Fi, picks the asset ending in
-  `-update.bin` and downloads it from Releases (redirects to
-  release-assets.githubusercontent.com). It first checks free memory
-  (64 KB free, 36 KB in one piece, `OTA_MIN_FREE/BLOCK`, guesses); if
-  lower, /ota/check answers `lowmem` and the phone does it. If the file is
-  bigger than the update slot, `toobig`: the page says use -full.bin over
-  USB (the phone path would fail the same way). Otherwise (off home Wi-Fi,
-  GitHub error) the phone fetches `latest.json` and the `.bin` from Pages
-  (Releases files can't be fetched by a browser: no CORS) and POSTs it to
-  `/ota/upload`. If that fails too, the page shows a link to Releases plus
-  a file picker. Pages is still needed for the phone path.
-- TLS: `certs.h` holds 10 root CAs (DigiCert G2/G3, USERTrust, Sectigo,
-  ISRG, GTS). If GitHub changes CA and the board can't connect, the phone
-  path still works. Regenerate with `tools/make_certs.py`.
-- Rollback: `verifyRollbackLater()` keeps the new version on trial until it
-  has run for 60 s. This needs rollback turned on in the core:
-  Espressif's lib-builder `configs/defconfig.common` (shared by all chips,
-  C3 included) has `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y`, so it should
-  work. Confirm on the board: after an update the log says "new version
-  confirmed". Incomplete or corrupt downloads are always rejected.
-- Release: Actions → Release → Run workflow on `main` (no terminal needed;
-  the user's terminal is logged in to a different GitHub account). It
-  takes the version from version.h, refuses if that tag exists, builds,
-  makes the tag + GitHub Release and deploys Pages (installer,
-  manifest.json, latest.json, bins). A pushed `v*` tag also triggers it,
-  but the github-pages environment usually only allows main. One-time:
-  Settings → Pages → Source: GitHub Actions.
-- Repo and Pages URLs are in `version.h` (MINI_REPO_OWNER/NAME).
+- 0.1.0: first build, flashed by USB. Hotspot, game setup and home Wi-Fi
+  worked.
+- 0.1.03: built, not released. Strongest access point on home Wi-Fi, BOOT
+  logs on press, seating screen, seat 1 top left, board pulls updates
+  from GitHub Releases, hotspot password `mini1234`.
+- 0.1.04: **released** (Release run 47627107965, all green; assets
+  `-update.bin` 1,310,992 bytes and `-full.bin`; Pages on). The user's
+  board **updated itself to 0.1.04 over home Wi-Fi**, with no download on
+  the phone: the board-pull update works. (Not recorded: whether it came
+  from 0.1.0, which reads Pages `latest.json`, or 0.1.03, which reads the
+  GitHub API. The 0.1.05 update settles the API path.) Adds "no release
+  on GitHub yet" messages and the Release "Run workflow" button.
+- 0.1.05: **pushed, not released or built yet** (current `main`).
+  - Moving a player takes everything with them (the user's call: as
+    real-world as possible). Me tab: "Move to another seat" (seat map,
+    this phone follows) and "I'm not this player" (the old "Change
+    seat"). `swap_seats(a,b)` in game.cpp, request `/act?swap=a&with=b`;
+    also used on the seating screen when moving a seated player.
+  - Chip temperature on Setup → Device and in the BOOT status line.
+  - Option on the /wifi page: hotspot off while on home Wi-Fi.
 
-## Build
+## Next steps
 
-- Actions → **Build Firmware** (manual) gives `-update.bin` (phone-page updates) and
-  `-full.bin` (0x0).
-- FQBN `esp32:esp32:esp32c3:CDCOnBoot=cdc`, core 3.3.13, arduino-cli 1.3.1.
-- The **Tests** workflow runs the PC tests on every push.
+1. The user runs Actions → Release → Run workflow on `main` (releases
+   v0.1.05). This is also the first compile of the 0.1.05 board code
+   (`ap_loop`, `chip_temp`): fix compile errors from the log if it fails.
+2. The board (0.1.04) updates to 0.1.05 with Check for updates. This uses
+   the GitHub API path: look for `[ota] latest release 0.1.05 (running
+   0.1.04), N bytes, slot 1966080`, then `[ota] new version confirmed`
+   about a minute after the restart (rollback works).
+3. Check on the board:
+   - Hotspot-off option: tick it, save; a minute after joining home Wi-Fi
+     the log says `hotspot off (on home Wi-Fi: http://...)` and the page
+     still loads from the home address. Router off: `hotspot back on
+     (home Wi-Fi not connected)`. Short BOOT press: hotspot back for 10
+     minutes. Does home Wi-Fi stay connected when the mode switches
+     between AP+STA and STA?
+   - Temperature shows on Setup → Device and in the BOOT line; is it
+     sensible (roughly 40 to 60 °C)?
+   - Move a player mid-game: life, counters and damage go with them.
+   - Does the home Wi-Fi join pick the strong access point every time
+     (log line shows channel, signal, access point)?
+4. If the temperature turns out high: running the CPU at 80 MHz instead of
+   160 (`setCpuFrequencyMhz(80)`) was offered as a next step.
 
-## To check on the first board
+## Done and tested
 
-1. Does it compile? Yes (2026-12-06, no warnings).
-2. Is the serial log readable on web.esphome.io (CDC on boot)? Yes. Opening
-   the log there resets the board (rst:0x15 USB_UART_CHIP_RESET).
-3. Do phones join the hotspot at 8.5 dBm, and does the sign-in page open
-   by itself? Phones join and a game was set up (2026-12-06); whether the
-   sign-in page opens by itself is not confirmed yet.
-4. Joining home Wi-Fi while the hotspot is on: works, and the page loaded
-   from the home address. Check hotspot phones come back after the board
-   moves to the router's channel.
-   Found 2026-12-06: the user's network "Smart" showed up on channel 6 and
-   channel 1 (probably a mesh or extender). Once the board joined on channel
-   1 and the page didn't load from the home address for 3 minutes, until
-   "home Wi-Fi lost (reason 200)" (beacon timeout) and a rejoin on channel 6.
-   Fix (not yet on a board): scan all channels and join the strongest access
-   point (setScanMethod/setSortMethod), and log signal and access point on
-   join. Check: does it now always join the same, strong access point?
-5. How fast does the page respond with 4 to 8 phones polling `/state`
-   every second?
-6. Does the game survive a power cut (unplug right after a change, then
-   wait 3 s)?
-7. Updates: board pull on home Wi-Fi (does TLS to *.github.io work?), the
-   phone path on the hotspot, and the file picker. After an update, does
-   the serial log say "new version confirmed" after a minute (rollback
-   enabled)?
+On the PC (`test/build.sh` builds `test/mini-host` from the real game and
+API code, with address/undefined-behaviour checks):
+- `test/test_game.py`: 23 rule tests. Life, group changes and teams,
+  commander and partner damage, counters, elimination (0 life, 21
+  commander, 10 poison) and bring-back undo, undo, results and stats,
+  names and colours, Turn Tracker and timers, random first player,
+  shuffle, seat swap (3 tests: everything moves and renumbers, empty
+  seats, bring back after a move), life chart, reboot, dice, Planechase,
+  version compare.
+- `test/test_page.py`: headless Chrome at 390x844, every tab, no JS
+  errors; seating screen (add, seat, move, swap, clear); Me tab move;
+  seat order 1 top left then clockwise for 1 to 8 players; every update
+  path with GitHub and the board faked (board pull, too big, low memory,
+  phone download, no release yet, file picker). Fake board answers via
+  `test/serve.py` `/_otacheck?<json>`.
+- The **Tests** workflow runs both on every push.
+
+On the board (0.1.0 to 0.1.04): compiles with no warnings; serial log
+works over USB (CDC on boot); phones join the hotspot and play; home Wi-Fi
+works with the hotspot on; the board updated itself over the air.
+Not checked yet: whether the sign-in page opens by itself, 4 to 8 phones
+at once, unplugging right after a change (the game saves 2 s after it).
+
+## How it works
+
+Files:
+```
+mtg_esp_mini/mtg_esp_mini.ino   board only: Wi-Fi, web server, saving, LED, BOOT
+mtg_esp_mini/game.cpp/.h        game rules (no Arduino code; runs on the PC too)
+mtg_esp_mini/api.cpp/.h         the page's requests (/state, /act, /lists, ...)
+mtg_esp_mini/page.h             the phone page (HTML/JS in one string)
+mtg_esp_mini/ota.cpp/.h         updates over Wi-Fi
+mtg_esp_mini/certs.h            root certificates (tools/make_certs.py)
+mtg_esp_mini/version.h          version, repo and update URLs
+mtg_esp_mini/partitions.csv     flash layout
+web/index.html, tools/make_site.py   the Pages site (installer, latest.json)
+```
+
+Saving: NVS namespace `mtgmini`: `cfg` (settings), `game`, `wifi`
+(struct `wifi_cfg_t`, size-checked: changing it resets Wi-Fi settings) and
+`apoff` (the hotspot option, kept as its own key for that reason). Saved
+about 2 s after a change; clocks and the life log carry over a restart.
+The save formats haven't changed since 0.1.0.
+
+Wi-Fi (board code):
+- Hotspot `MTG-Mini-XXXX`, password `mini1234` (a board that saved the
+  old default `knobby1234` switches at start-up), 192.168.4.1, sign-in
+  page redirect, 8 phones max, transmit power 8.5 dBm by default (many
+  SuperMinis have a weak antenna design).
+- Home Wi-Fi (optional, AP+STA): scans all channels and joins the
+  strongest access point (the user's network "Smart" is on channels 1 and
+  6, probably a mesh; joining the weak one once gave a connection that
+  passed no traffic). Retries after 5, 10, 20, 30 s. mDNS
+  `mtg-mini-xxxx.local`.
+- Hotspot-off option (`ap_loop`): off 60 s after home Wi-Fi comes up, on
+  at once when it drops, on for 10 min after a short BOOT press.
+- `/wifi` page: home Wi-Fi, hotspot password, transmit power, the
+  hotspot-off option, scan, forget. Saving restarts the board.
+- LED GPIO8 (on when low): 1 flash every 3 s, 2 on home Wi-Fi, a blink per
+  tap. BOOT GPIO9: short press prints status (hotspot, Wi-Fi, players,
+  free memory, chip temperature, signal); hold 5 s resets Wi-Fi settings.
+
+Seats: seat 1 top left, then clockwise (`L` in page.h; MTG-ESP's layout
+differs because it follows the CrowPanel screen). Turn order follows seat
+numbers. Seats named P1..P8 count as empty. Moving a player
+(`swap_seats`) moves everything; Shuffle seats moves only who sits where
+(life stays with the seats).
+
+Updates (`ota.cpp`; Setup → Firmware updates):
+- The board, on home Wi-Fi, asks the GitHub API (`MINI_API_LATEST`) for
+  the latest release and downloads its `-update.bin` from Releases. It
+  first checks free memory (64 KB free, 36 KB in one piece; guesses): if
+  lower it answers `lowmem` and the phone does it. A file bigger than the
+  update slot gets `toobig`: the page says use `-full.bin` over USB.
+- Otherwise (off home Wi-Fi, GitHub error) the phone fetches `latest.json`
+  and the file from Pages (a browser can't download Releases files: no
+  CORS) and sends it to `/ota/upload`. If that fails: a Releases link and a
+  file picker. A 404 shows "no release on GitHub yet".
+- TLS: 10 root CAs in `certs.h` (DigiCert, USERTrust, Sectigo, ISRG, GTS).
+- Rollback: a new version is on trial for its first 60 s. Rollback is on
+  in the core (Espressif lib-builder `defconfig.common`:
+  `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y`); the code checks both the new
+  and old setting names.
+- Partitions: NVS 20 KB at 0x9000, otadata at 0xE000 (must stay there),
+  two 1.875 MB app slots, a coredump area. Firmware is about 1.31 MB.
+
+## Build and release
+
+- Actions → **Build Firmware**: a test build without releasing. Gives
+  `-update.bin` (phone file picker) and `-full.bin` (USB at 0x0, erases
+  saved data). FQBN `esp32:esp32:esp32c3:CDCOnBoot=cdc`, core 3.3.13,
+  arduino-cli 1.3.1. The size limit is one app slot (1966080), so a build
+  too big for over-the-air updates fails.
+- Actions → **Release** → Run workflow on `main`: takes the version from
+  version.h, refuses if that tag exists, builds, makes the tag and the
+  GitHub Release, and deploys Pages (installer, manifest.json,
+  latest.json, the files). No terminal needed (the user's terminal is
+  logged in to another GitHub account; pushing a tag from the cloud
+  workspace is refused). A pushed `v*` tag also starts it, but Pages
+  usually only accepts `main`.
+- "Node.js 20 is deprecated" warnings on the upload/download/deploy
+  actions are harmless.
 
 ## Ideas / open
 
+- CPU at 80 MHz if the board runs warm.
+- Same seating screen and "move with everything" could go into MTG-ESP's
+  page.
 - Same fix needed upstream: on MTG-ESP's page, typing a name before the
   saved-names list loads got wiped. This page fixes it in `nameSheet`.
