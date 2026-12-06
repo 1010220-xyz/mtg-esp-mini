@@ -168,7 +168,7 @@ function drawMe(){const n=S.players.length,m=$('mev');
  if(n>1)h+=`<div class="bar" onclick="if(S.turn>0)act('pass=1')">${stripTx()}</div>`;
  if(mine)h+=`<div class="pmrow"><button class="go" style="font-size:20px" onclick="act('pass=1')">Pass turn</button></div>`;
  h+='<div id="others">'+S.players.map((q,i)=>i==me?'':`<div class="o${q.out?' out':''}" onclick="sheet(${i})" style="background:${q.color};color:${q.text}"><div>${S.active==i?'▶ ':''}${S.monarch==i?'♛ ':''}${esc(q.name)}</div><b>${q.life}</b></div>`).join('')+'</div>';
- h+=`<div class="row" style="justify-content:center;margin-top:8px"><button onclick="setMe(-1)">Change seat</button></div>`;
+ h+=`<div class="row" style="justify-content:center;margin-top:8px"><button onclick="moveSheet()">Move to another seat</button><button onclick="setMe(-1)">I'm not this player</button></div>`;
  m.innerHTML=h;}
 
 /* ---------- Game ---------- */
@@ -333,6 +333,29 @@ function seatTap(i){const P=S.players;
  seatSend(q);}
 function seatClear(){if(!confirm('Clear the names from all seats?'))return;
  const q=[];S.players.forEach((p,i)=>{q.push('p='+i+'&name=P'+(i+1));q.push('p='+i+'&color=-1');});SW={sel:null,from:-1};seatSend(q);}
+/* Me > Move to another seat: this player (name, colour, team, partner)
+   goes to the tapped seat; whoever sat there swaps over. Life and
+   counters belong to the seat and stay. */
+function colorArg(p){return p.lc?-2:(p.ci<0?-1:p.ci);}
+function moveSheet(){if(!S||!(me>=0&&me<S.players.length))return;open=-1;kind='m';
+ const P=S.players,n=P.length,lay=L[Math.min(Math.max(n,1),8)],started=S.turn>0||P.some(p=>p.life!=S.life0);
+ let h=`<div class="row" style="justify-content:space-between"><b style="font-size:18px">Move ${esc(P[me].name)}</b><button onclick="closeS()">Cancel</button></div>
+ <div class="row">Tap the seat to move to. Someone already there swaps with you.</div>
+ ${started?'<div class="row" style="color:#ffcc80">A game is under way: life and counters stay with the seat, only the player moves.</div>':''}
+ <div class="smap pick">`;
+ for(let i=0;i<n;i++){const r=lay[i],p=P[i],e=isDef(p.name);
+  h+=`<button class="${e?'emp':''}${i==me?' sel':''}" style="left:${r[0]/3.2}%;top:${r[1]/2.4}%;width:${r[2]/3.2}%;height:${r[3]/2.4}%;background:${p.color};color:${p.text}" onclick="moveTo(${i})"><small>Seat ${i+1}</small>${e?'Empty':esc(p.name)}</button>`;}
+ showS(h+'</div>');}
+function moveTo(t){const f=me;if(t==f)return closeS();closeS();
+ fetch('/state').then(r=>r.json()).then(s=>{S=s;moveNow(f,t);});}   /* fresh: names/teams may have just changed */
+function moveNow(f,t){const P=S.players;if(!P[f]||!P[t])return;
+ const a=P[f],b=P[t],E=encodeURIComponent,q=[];
+ /* name first (it can apply a saved colour), then colour, team, partner */
+ q.push('p='+t+'&name='+E(a.name));q.push('p='+f+'&name='+(isDef(b.name)?'P'+(f+1):E(b.name)));
+ q.push('p='+t+'&color='+colorArg(a));q.push('p='+f+'&color='+(isDef(b.name)?-1:colorArg(b)));
+ if(a.tm!=b.tm){q.push('p='+t+'&team='+a.tm);q.push('p='+f+'&team='+b.tm);}
+ if(a.pt!=b.pt){q.push('partner='+t+'&on='+(a.pt?1:0));q.push('partner='+f+'&on='+(b.pt?1:0));}
+ setMe(t);seatSend(q);}
 function seatSend(q){q.reduce((a,x)=>a.then(()=>fetch('/act?'+x)),Promise.resolve())
  .then(()=>Promise.all([fetch('/state').then(r=>r.json()),lists()])).then(([s])=>{S=s;draw();}).catch(()=>seatWiz(1));}
 

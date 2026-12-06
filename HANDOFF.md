@@ -10,7 +10,7 @@ ported from MTG-ESP's `knobby/src` (game.c, timer.c, stats.c, rename.c,
 damage_log.c, planechase.c), and the JSON matches `knobby_web.cpp`, so
 the page works unchanged apart from the edits listed in `page.h`.
 
-## Current version: 0.1.04
+## Current version: 0.1.05
 
 Version numbers: 0.1.0 was the first build. From now on the last number
 counts up by one for every firmware build: 0.1.03, 0.1.04, ... (two
@@ -36,6 +36,12 @@ Builds so far:
   it on Pages and install it by itself (old update path). 0.1.03 was built
   but not released. The next release (0.1.05) then tests the board's new
   GitHub Releases path.
+- 0.1.05: Me tab "Change seat" split into "Move to another seat" (seat
+  map; the player's name, colour, team and partner move, someone there
+  swaps, this phone follows; life and counters stay with the seat, a note
+  says so mid-game) and "I'm not this player" (the old behaviour).
+  Open idea: move life/counters with the player mid-game (needs a seat
+  swap in game.cpp).
 
 Status (2026-12-06): the first **Build Firmware** run passed (run
 47619090182): no compiler warnings, firmware 1,303,195 bytes (66% of one

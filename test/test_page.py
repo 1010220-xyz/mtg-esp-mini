@@ -170,6 +170,27 @@ def main():
             pg.click("#sh button:has-text('Done')")
             pg.wait_for_timeout(300)
             assert not pg.is_visible("#sh")
+            # Me tab: move my player to another seat (not take over someone)
+            get("/act?p=0&team=1")              # Alice is on team A
+            tab("me")
+            pg.evaluate("setMe(-1)")
+            pg.click("#mev button:text-is('Alice')")
+            pg.click("#mev button:has-text('Move to another seat')")
+            seat(3).click()                     # an empty seat
+            pg.wait_for_timeout(700)
+            st = json.loads(get("/state"))["players"]
+            assert st[3]["name"] == "Alice" and st[3]["tm"] == 1, st[3]
+            assert st[0]["name"] == "P1" and st[0]["tm"] == 0, st[0]
+            assert pg.evaluate("me") == 3       # this phone follows to the new seat
+            pg.click("#mev button:has-text('Move to another seat')")
+            seat(4).click()                     # Bob's seat: they swap
+            pg.wait_for_timeout(700)
+            assert names()[4] == "Alice" and names()[3] == "Bob", names()
+            assert pg.evaluate("me") == 4
+            assert "Alice" in pg.inner_text("#mev .card .nm")
+            pg.click("#mev button:has-text(\"I'm not this player\")")
+            pg.wait_for_selector("#mev h3:has-text('Which seat is yours?')")
+
             # it's also under Setup > Seats
             tab("setup")
             pg.click("#p-setup button:has-text('Seat players')")
