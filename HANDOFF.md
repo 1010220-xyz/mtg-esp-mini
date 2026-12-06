@@ -12,10 +12,12 @@ the page works unchanged apart from the edits listed in `page.h`.
 
 ## Current version: 0.1.0 (first version, not yet run on a board)
 
-Status (2026-12-05): repo pushed to `main`, and the Tests workflow passes
-on GitHub. The first **Build Firmware** run was in progress (this is the
-first compile of the board code: `mtg_esp_mini.ino`, `ota.cpp`). Next:
-1. If the build failed, fix the compile errors from its log.
+Status (2026-12-06): the first **Build Firmware** run passed (run
+47619090182): no compiler warnings, firmware 1,303,195 bytes (66% of one
+1.875 MB app slot), 61.7 KB RAM used by globals out of 320 KB. The build's
+size limit was 4 MB by mistake; it is now one app slot (1966080), so a
+build that's too big for updates over Wi-Fi fails instead. Next:
+1. (done) The build compiles.
 2. The user flashes `-full.bin` at 0x0 and sends the serial log. Work
    through "To check on the first board" below.
 3. The user turns on Settings → Pages → Source: GitHub Actions (one-time).
@@ -71,10 +73,11 @@ Updates over Wi-Fi (`ota.cpp`, Setup → Firmware updates on the page):
   ISRG, GTS). If GitHub changes CA and the board can't connect, the phone
   path still works. Regenerate with `tools/make_certs.py`.
 - Rollback: `verifyRollbackLater()` keeps the new version on trial until it
-  has run for 60 s. This only works if the core's C3 build has
-  `CONFIG_APP_ROLLBACK_ENABLE` (not checked yet). Without it, a version that
-  boots but crashes would not roll back. Incomplete or corrupt downloads are
-  always rejected.
+  has run for 60 s. This needs rollback turned on in the core:
+  Espressif's lib-builder `configs/defconfig.common` (shared by all chips,
+  C3 included) has `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y`, so it should
+  work. Confirm on the board: after an update the log says "new version
+  confirmed". Incomplete or corrupt downloads are always rejected.
 - Release: tag `vX.Y.Z` (it must match version.h). release.yml builds, makes
   the GitHub Release and deploys Pages (installer, manifest.json,
   latest.json, bins). One-time: Settings → Pages → Source: GitHub Actions.
@@ -89,8 +92,7 @@ Updates over Wi-Fi (`ota.cpp`, Setup → Firmware updates on the page):
 
 ## To check on the first board
 
-1. Does it compile? (The first Actions build is also the first compile of
-   the `.ino`.)
+1. Does it compile? Yes (2026-12-06, no warnings).
 2. Is the serial log readable on web.esphome.io (CDC on boot)?
 3. Do phones join the hotspot at 8.5 dBm, and does the sign-in page open
    by itself?

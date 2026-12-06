@@ -57,10 +57,12 @@ jobs:
           arduino-cli core update-index
           arduino-cli core install "esp32:esp32@${ESP32_CORE_VERSION}"
 
+      # maximum_size = one app slot in partitions.csv (0x1E0000), so the
+      # build fails if the firmware gets too big to update over Wi-Fi.
       - name: Build
         run: |
           arduino-cli compile --fqbn "$FQBN" \
-            --build-property upload.maximum_size=4128768 \
+            --build-property upload.maximum_size=1966080 \
             --output-dir build mtg_esp_mini
           ver=$(sed -n 's/^#define MINI_VERSION "\(.*\)"/\1/p' mtg_esp_mini/version.h)
           mkdir -p dist
