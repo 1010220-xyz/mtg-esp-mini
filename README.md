@@ -74,14 +74,18 @@ can't join, try a lower setting (or a higher one) under
 On the phone page, go to **Setup → Firmware updates → Check for updates**.
 The game, names and settings are kept.
 
-1. If the board is on home Wi-Fi, it downloads the update from GitHub
-   itself.
-2. If it isn't, the phone downloads the update and sends it to the board.
+1. If the board is on home Wi-Fi, it downloads the update straight from
+   GitHub Releases itself.
+2. If it isn't, or it's short on free memory at that moment, the phone
+   downloads the update and sends it to the board.
    This works when the phone still has internet over mobile data while
    it's on the board's hotspot.
 3. If neither can reach GitHub, the page links to the download. Save the
    `-update.bin` file on a phone with internet, come back to the board's
    Wi-Fi, and pick the file.
+
+If a new version is ever too big for the update slot, the page says so
+and you install the `-full.bin` file with a USB cable instead.
 
 The new version goes into a second slot, and the board switches over only
 once the whole file is in and checks out. A cut connection or a power cut

@@ -1,8 +1,11 @@
 /* MTG-ESP Mini: firmware updates over Wi-Fi (see ota.h).
 
    Requests:
-     /ota/check   board online: reads latest.json from the GitHub Pages
-                  site and says whether it is newer
+     /ota/check   board online: asks GitHub Releases for the latest
+                  release and says whether it is newer. Answers
+                  "lowmem" when the board hasn't enough free memory for
+                  the secure connection (the phone does it instead), and
+                  "toobig" when the file wouldn't fit the update slot
      /ota/pull    the board downloads and installs it (runs in ota_loop)
      /ota/status  progress of /ota/pull
      /ota/upload  a firmware file sent by the phone (form upload)
@@ -16,6 +19,7 @@
 #include <HTTPClient.h>
 #include <Update.h>
 #include <esp_ota_ops.h>
+#include <esp_heap_caps.h>
 #include "ota.h"
 #include "api.h"
 #include "certs.h"
@@ -36,17 +40,23 @@ enum { OTA_IDLE, OTA_QUEUED, OTA_DOWNLOAD, OTA_DONE, OTA_ERROR };
 static int state = OTA_IDLE;
 static int pct = 0;
 static String message;
-static String latest_version, latest_file;   /* from latest.json */
+static String latest_version, latest_url;    /* from GitHub Releases */
+static int latest_size = 0;
+
+/* A secure (TLS) connection needs about 40 KB of memory, some of it in
+   one piece. Below these, the board leaves the download to a phone. */
+#define OTA_MIN_FREE (64 * 1024)
+#define OTA_MIN_BLOCK (36 * 1024)
 static bool upload_ok = false;
 static String upload_error;
 static uint32_t restart_at = 0;
 
 /* ---------- reading latest.json ---------- */
 /* the value of "key":"value" in a small JSON text */
-static String json_value(const String &j, const char *key)
+static String json_value(const String &j, const char *key, int from = 0)
 {
   String k = String("\"") + key + "\"";
-  int i = j.indexOf(k);
+  int i = j.indexOf(k, from);
   if (i < 0) return "";
   i = j.indexOf(':', i + k.length());
   if (i < 0) return "";
@@ -56,13 +66,14 @@ static String json_value(const String &j, const char *key)
   return e < 0 ? "" : j.substring(i + 1, e);
 }
 
-static bool https_get(HTTPClient &http, NetworkClientSecure &client, const String &url)
+static bool https_get(HTTPClient &http, NetworkClientSecure &client, const String &url, const char *accept = nullptr)
 {
   client.setCACert(UPDATE_ROOT_CAS);
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   http.setUserAgent("MTG-ESP-Mini/" MINI_VERSION);
   http.setTimeout(15000);
   if (!http.begin(client, url)) return false;
+  if (accept) http.addHeader("Accept", accept);       /* after begin(), which clears headers */
   int code = http.GET();
   if (code != 200) {
     Serial.printf("[ota] %s: HTTP %d %s\n", url.c_str(), code, code < 0 ? http.errorToString(code).c_str() : "");
@@ -74,17 +85,47 @@ static bool https_get(HTTPClient &http, NetworkClientSecure &client, const Strin
   return true;
 }
 
+static bool enough_memory(void)
+{
+  uint32_t fr = ESP.getFreeHeap(), blk = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+  if (fr >= OTA_MIN_FREE && blk >= OTA_MIN_BLOCK) return true;
+  Serial.printf("[ota] not enough memory for GitHub (free %u, largest block %u): the phone does it\n",
+                (unsigned)fr, (unsigned)blk);
+  message = "not enough free memory";
+  return false;
+}
+
+/* the size of the update slot the next version goes into */
+static int slot_size(void)
+{
+  const esp_partition_t *p = esp_ota_get_next_update_partition(NULL);
+  return p ? (int)p->size : 0;
+}
+
+/* GitHub's latest release: its version (tag vX.Y.Z) and the -update.bin
+   file's address and size */
 static bool fetch_latest(void)
 {
   NetworkClientSecure client;
   HTTPClient http;
-  if (!https_get(http, client, MINI_PAGES_URL "latest.json")) return false;
+  if (!https_get(http, client, MINI_API_LATEST, "application/vnd.github+json")) return false;
   String body = http.getString();
   http.end();
-  latest_version = json_value(body, "version");
-  latest_file = json_value(body, "update");
-  if (latest_version.isEmpty() || latest_file.isEmpty() || latest_file.indexOf('/') >= 0) {
-    message = "latest.json not understood";
+  latest_version = json_value(body, "tag_name");
+  if (latest_version.startsWith("v") || latest_version.startsWith("V")) latest_version.remove(0, 1);
+  latest_url = "";
+  latest_size = 0;
+  const String key = "\"browser_download_url\"";
+  for (int i = body.indexOf(key); i >= 0; i = body.indexOf(key, i + 1)) {
+    String url = json_value(body, "browser_download_url", i);
+    if (!url.endsWith("-update.bin")) continue;
+    latest_url = url;
+    int s = body.lastIndexOf("\"size\":", i);           /* this file's size comes before its address */
+    if (s >= 0) latest_size = atoi(body.c_str() + s + 7);
+    break;
+  }
+  if (latest_version.isEmpty() || latest_url.isEmpty()) {
+    message = "the latest release has no -update.bin file";
     return false;
   }
   return true;
@@ -110,19 +151,26 @@ static void handle_check(void)
     reply_json(200, j + "false}");
     return;
   }
+  if (!enough_memory()) {
+    reply_json(200, j + "true,\"lowmem\":true}");
+    return;
+  }
   if (!fetch_latest()) {
     reply_json(200, j + "true,\"latest\":\"\",\"err\":" + jstr(message) + "}");
     return;
   }
   bool newer = version_cmp(latest_version.c_str(), MINI_VERSION) > 0;
-  Serial.printf("[ota] latest release %s (running %s)\n", latest_version.c_str(), MINI_VERSION);
-  reply_json(200, j + "true,\"latest\":" + jstr(latest_version) + ",\"newer\":" + (newer ? "true" : "false") + "}");
+  bool toobig = latest_size > slot_size();
+  Serial.printf("[ota] latest release %s (running %s), %d bytes, slot %d\n", latest_version.c_str(), MINI_VERSION,
+                latest_size, slot_size());
+  reply_json(200, j + "true,\"latest\":" + jstr(latest_version) + ",\"newer\":" + (newer ? "true" : "false") +
+                  ",\"size\":" + latest_size + ",\"slot\":" + slot_size() + (toobig ? ",\"toobig\":true}" : "}"));
 }
 
 static void handle_pull(void)
 {
   if (state == OTA_QUEUED || state == OTA_DOWNLOAD) { reply_json(200, "{\"ok\":true}"); return; }
-  if (!is_online() || latest_file.isEmpty()) { reply_json(200, "{\"ok\":false}"); return; }
+  if (!is_online() || latest_url.isEmpty() || !enough_memory()) { reply_json(200, "{\"ok\":false}"); return; }
   state = OTA_QUEUED;
   pct = 0;
   message = "";
@@ -142,11 +190,13 @@ static void pull_now(void)
   HTTPClient http;
   uint8_t buf[1024];
   state = OTA_DOWNLOAD;
-  Serial.printf("[ota] downloading %s\n", latest_file.c_str());
-  if (!https_get(http, client, String(MINI_PAGES_URL) + latest_file)) { state = OTA_ERROR; return; }
+  Serial.printf("[ota] downloading %s\n", latest_url.c_str());
+  if (!https_get(http, client, latest_url)) { state = OTA_ERROR; return; }
   int total = http.getSize();
-  if (total <= 0 || !Update.begin(total, U_FLASH)) {
-    message = total <= 0 ? "download has no size" : String("can't start: ") + Update.errorString();
+  if (total <= 0 || total > slot_size() || !Update.begin(total, U_FLASH)) {
+    message = total <= 0 ? "download has no size"
+            : total > slot_size() ? "too big for the update slot"
+                                  : String("can't start: ") + Update.errorString();
     http.end();
     state = OTA_ERROR;
     return;

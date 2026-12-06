@@ -12,6 +12,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 host = subprocess.Popen([os.path.join(HERE, "mini-host")], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
 lock = threading.Lock()
+OFFLINE = b'{"cur":"0.1.0","online":false}'
+ota_check = OFFLINE
 
 
 def ask(path):
@@ -45,8 +47,21 @@ class H(BaseHTTPRequestHandler):
         self.send_body(404, "text/plain", b"")
 
     def do_GET(self):  # noqa: N802
-        if self.path == "/ota/check":   # the test board is never on home Wi-Fi
-            return self.send_body(200, "application/json", b'{"cur":"0.1.0","online":false}')
+        # The board's update answers, faked: offline unless a test sets
+        # another answer with /_otacheck?<json> (e.g. low memory, too big,
+        # or online with a newer version, which /ota/pull then "installs").
+        global ota_check
+        if self.path.startswith("/_otacheck?"):
+            from urllib.parse import unquote
+            ota_check = unquote(self.path.split("?", 1)[1]).encode()
+            return self.send_body(200, "text/plain", b"ok")
+        if self.path == "/ota/check":
+            return self.send_body(200, "application/json", ota_check)
+        if self.path == "/ota/pull":
+            ask("/_setver?v=0.2.0")
+            return self.send_body(200, "application/json", b'{"ok":true}')
+        if self.path == "/ota/status":
+            return self.send_body(200, "application/json", b'{"state":"done","pct":100,"msg":""}')
         code, ctype, body = ask(self.path)
         if code == 404:                 # like the board: anything else goes to the table
             self.send_response(302)

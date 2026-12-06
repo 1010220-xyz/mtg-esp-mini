@@ -249,22 +249,26 @@ function dispHTML(){if(!DS)return '<div class="sec"><h3>Device</h3><p class="hin
  <button onclick="if(confirm('Restart the device? The game is saved first.'))act('power=2')">Restart</button></div></div>`;}
 
 /* ---------- firmware updates ----------
-   1. the device downloads it from GitHub (when it is on home Wi-Fi)
-   2. else this phone downloads it and sends it over
+   1. the device downloads it from GitHub Releases (when it is on home
+      Wi-Fi and has enough free memory)
+   2. else this phone downloads it (from the Pages copy) and sends it over
    3. else a link to the file and a file picker */
 function otaMsg(h){$('ota').innerHTML=h;}  /* outside #p-setup, so redraws keep it */
 function vcmp(a,b){const p=v=>String(v).replace(/^v/i,'').split('.').map(x=>parseInt(x)||0);const x=p(a),y=p(b);
  for(let k=0;k<3;k++){if((x[k]||0)!=(y[k]||0))return (x[k]||0)<(y[k]||0)?-1:1;}return 0;}
 async function otaCheck(){otaMsg('Checking…');let b=null;
  try{b=await (await fetch('/ota/check')).json();}catch(e){}
+ if(b&&b.lowmem)return otaPhone('The device is short on memory right now, so this phone will download the update and send it over.');
  if(b&&b.online&&b.latest){if(!b.newer)return otaMsg('Up to date (version '+esc(b.cur)+').');
-  return otaMsg(`Version ${esc(b.latest)} is available. <button class="go" onclick="otaPull()">Install</button>`);}
+  if(b.toobig)return otaMsg(`Version ${esc(b.latest)} is too big to install over Wi-Fi (${Math.round(b.size/1024)} KB, room for ${Math.round(b.slot/1024)} KB).
+  Install the <b>-full.bin</b> file from <a href="${esc(DS.releases)}" target="_blank" style="color:#80cbc4">the downloads page</a> with a USB cable instead. That erases the saved game and settings.`);
+  return otaMsg(`Version ${esc(b.latest)} is available. The device will download it from GitHub. <button class="go" onclick="otaPull()">Install</button>`);}
  otaPhone();}
-async function otaPhone(){otaMsg('Asking GitHub from this phone…');let L=null;
+async function otaPhone(why){otaMsg('Asking GitHub from this phone…');let L=null;
  try{const r=await fetch(DS.pages+'latest.json',{cache:'no-store'});if(r.ok)L=await r.json();}catch(e){}
  if(!L||!L.version)return otaManual();
  if(vcmp(L.version,DS.ver)<=0)return otaMsg('Up to date (version '+esc(DS.ver)+').');
- otaMsg(`Version ${esc(L.version)} is available. The device can't reach the internet, so this phone will download it and send it over.
+ otaMsg(`Version ${esc(L.version)} is available. ${why||"The device can't reach the internet, so this phone will download it and send it over."}
  <button class="go" onclick="otaViaPhone('${esc(DS.pages+L.update)}')">Install</button>`);}
 function otaManual(){otaMsg(`Neither the device nor this phone could reach GitHub.<br>
  1. On a phone with internet, open <a href="${esc(DS.releases)}" target="_blank" style="color:#80cbc4">the downloads page</a> and save the file ending in <b>-update.bin</b>.<br>
@@ -276,9 +280,11 @@ function otaSend(blob){const fd=new FormData(),x=new XMLHttpRequest();fd.append(
  x.onload=()=>{if(x.status==200)otaWait();else otaMsg('Update failed: '+esc(x.responseText)+'. The old version is still running.');};
  x.onerror=()=>otaMsg('Sending failed. Is this phone still on the device\'s Wi-Fi? The old version is still running.');
  x.open('POST','/ota/upload');x.send(fd);otaMsg('Sending to the device…');}
-function otaPull(){otaMsg('Starting…');fetch('/ota/pull').then(r=>r.json()).then(j=>j.ok?otaPoll():otaPhone()).catch(()=>otaPoll());}
+function otaPull(){otaMsg('Starting…');fetch('/ota/pull').then(r=>r.json()).then(j=>j.ok?otaPoll()
+ :otaPhone('The device can\'t download it right now (low on memory or off home Wi-Fi), so this phone will download it and send it over.')).catch(()=>otaPoll());}
 function otaPoll(){fetch('/ota/status').then(r=>r.json()).then(s=>{
- if(s.state=='error'){otaMsg('The device couldn\'t download it ('+esc(s.msg)+'). Trying through this phone…');setTimeout(otaPhone,1500);return;}
+ if(s.state=='error'){const m='The device couldn\'t download it ('+esc(s.msg)+'), so this phone will download it and send it over.';
+  otaMsg(m+' Trying…');setTimeout(()=>otaPhone(m),1500);return;}
  if(s.state=='done')return otaWait();
  otaMsg('The device is downloading the update… '+s.pct+'%');setTimeout(otaPoll,1000);}).catch(()=>setTimeout(otaPoll,1500));}
 function otaWait(){const old=DS.ver,t0=Date.now();otaMsg('Installed. The device is restarting…');

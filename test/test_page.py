@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
 
 from playwright.sync_api import sync_playwright
@@ -186,6 +187,36 @@ def main():
             pg.click("#ota button:has-text('Install')")
             pg.wait_for_selector("#ota:has-text('now running version 0.2.0')", timeout=15000)
             pg.unroute("https://test.github.io/**")
+
+            def recheck():
+                get("/_setver?v=0.1.0")
+                tab("table")
+                tab("setup")
+                pg.wait_for_timeout(500)
+                pg.click("#p-ota button:has-text('Check for updates')")
+
+            # On home Wi-Fi: the device downloads it from GitHub itself
+            get("/_otacheck?" + urllib.parse.quote('{"cur":"0.1.0","online":true,"latest":"0.2.0","newer":true,"size":1300000,"slot":1966080}'))
+            recheck()
+            pg.wait_for_selector("#ota:has-text('download it from GitHub')")
+            pg.click("#ota button:has-text('Install')")
+            pg.wait_for_selector("#ota:has-text('now running version 0.2.0')", timeout=15000)
+
+            # Too big for the update slot: USB only, nothing offered
+            get("/_otacheck?" + urllib.parse.quote('{"cur":"0.1.0","online":true,"latest":"0.2.0","newer":true,"size":2100000,"slot":1966080,"toobig":true}'))
+            recheck()
+            pg.wait_for_selector("#ota:has-text('too big')")
+            assert "-full.bin" in pg.inner_text("#ota") and pg.locator("#ota button").count() == 0
+
+            # Low on memory: the phone does it, and says why
+            get("/_otacheck?" + urllib.parse.quote('{"cur":"0.1.0","online":true,"lowmem":true}'))
+            pg.route("https://test.github.io/**", fake_github)
+            recheck()
+            pg.wait_for_selector("#ota:has-text('short on memory')")
+            pg.click("#ota button:has-text('Install')")
+            pg.wait_for_selector("#ota:has-text('now running version 0.2.0')", timeout=15000)
+            pg.unroute("https://test.github.io/**")
+            get("/_otacheck?" + urllib.parse.quote('{"cur":"0.1.0","online":false}'))
 
             # Nobody can reach GitHub: link plus file picker
             get("/_setver?v=0.1.0")

@@ -30,6 +30,11 @@ Changes since the first build (not on a board yet, need a new build):
   released within 1 s, which was easy to miss), plus home Wi-Fi signal.
 - Rollback code checks CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE as well as the
   old name CONFIG_APP_ROLLBACK_ENABLE.
+- Updates: the board pulls straight from GitHub Releases (API), with a
+  free-memory check (lowmem → phone) and a slot-size check (toobig → USB).
+  Not on a board yet: check the log line "[ota] latest release ..." and
+  that TLS to api.github.com and the release-file host works. Fake board
+  answers in test/serve.py (`/_otacheck?<json>`), tested in test_page.py.
 - Seating (phone page only, no firmware API change): after Start new game
   a "Seat players" screen opens with a map of the table. Pick a saved name
   or type a new one, then tap the seat. Tap a seated player to move them;
@@ -80,10 +85,18 @@ Board code (`mtg_esp_mini.ino`, which only compiles for the board):
   1.875 MB each, and a coredump area.
 
 Updates over Wi-Fi (`ota.cpp`, Setup → Firmware updates on the page):
-- Order: the board pulls from GitHub Pages `latest.json` when it's on home
-  Wi-Fi. Otherwise the phone fetches `latest.json` and the `.bin` from
-  Pages (CORS is fine) and POSTs it to `/ota/upload`. If that fails too, the
-  page shows a link to Releases plus a file picker.
+- Order: the board asks the GitHub API (`MINI_API_LATEST`,
+  releases/latest) when it's on home Wi-Fi, picks the asset ending in
+  `-update.bin` and downloads it from Releases (redirects to
+  release-assets.githubusercontent.com). It first checks free memory
+  (64 KB free, 36 KB in one piece, `OTA_MIN_FREE/BLOCK`, guesses); if
+  lower, /ota/check answers `lowmem` and the phone does it. If the file is
+  bigger than the update slot, `toobig`: the page says use -full.bin over
+  USB (the phone path would fail the same way). Otherwise (off home Wi-Fi,
+  GitHub error) the phone fetches `latest.json` and the `.bin` from Pages
+  (Releases files can't be fetched by a browser: no CORS) and POSTs it to
+  `/ota/upload`. If that fails too, the page shows a link to Releases plus
+  a file picker. Pages is still needed for the phone path.
 - TLS: `certs.h` holds 10 root CAs (DigiCert G2/G3, USERTrust, Sectigo,
   ISRG, GTS). If GitHub changes CA and the board can't connect, the phone
   path still works. Regenerate with `tools/make_certs.py`.
