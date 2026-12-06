@@ -37,11 +37,17 @@ Builds so far:
   but not released. The next release (0.1.05) then tests the board's new
   GitHub Releases path.
 - 0.1.05: Me tab "Change seat" split into "Move to another seat" (seat
-  map; the player's name, colour, team and partner move, someone there
-  swaps, this phone follows; life and counters stay with the seat, a note
-  says so mid-game) and "I'm not this player" (the old behaviour).
-  Open idea: move life/counters with the player mid-game (needs a seat
-  swap in game.cpp).
+  map, this phone follows) and "I'm not this player" (the old behaviour).
+  A move takes EVERYTHING with the player (user's call: as real-world as
+  possible): `swap_seats(a,b)` in game.cpp, request `/act?swap=a&with=b`.
+  Moves names, life, counters, commander damage dealt and taken (rows and
+  columns, partner too), partner, out/elimination, team, colour, result,
+  player clock; renumbers monarch, initiative, whose turn, round start,
+  pass undo, the life log (chart + undo) and the elimination source (for
+  bring back). An empty seat (P1..P8) keeps its number and colour. The
+  seating screen uses the same swap when moving a seated player. Saved
+  data format unchanged. Tests: 3 new game tests (23 total), page tests.
+  Seat shuffle still moves only who sits where (life stays with seats).
 
 Status (2026-12-06): the first **Build Firmware** run passed (run
 47619090182): no compiler warnings, firmware 1,303,195 bytes (66% of one

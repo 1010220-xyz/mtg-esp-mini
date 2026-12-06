@@ -295,6 +295,8 @@ static int act(const api_args_t &a, std::string &body, std::string &type)
         set_day_night(num(a, "dn"));
     } else if (has(a, "undo")) {
         undo_last_life();
+    } else if (has(a, "swap") && has(a, "with")) {   /* a player moves seats, with everything */
+        swap_seats(num(a, "swap"), num(a, "with"));
 
     /* ---- a seat ---- */
     } else if (has(a, "out") && seat) {

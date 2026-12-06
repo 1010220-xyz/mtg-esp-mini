@@ -158,6 +158,7 @@ void set_initiative(int p);
 void set_day_night(int v);
 void rename_seat(int p, const char *name);
 void shuffle_seats(void);
+void swap_seats(int a, int b);          /* a player moves seats, with everything */
 
 /* ---------- turns ---------- */
 uint32_t game_ms(void);

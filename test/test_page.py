@@ -172,6 +172,8 @@ def main():
             assert not pg.is_visible("#sh")
             # Me tab: move my player to another seat (not take over someone)
             get("/act?p=0&team=1")              # Alice is on team A
+            life0 = json.loads(get("/state"))["players"][0]["life"]
+            get("/act?p=0&d=-4")                # and down 4 life
             tab("me")
             pg.evaluate("setMe(-1)")
             pg.click("#mev button:text-is('Alice')")
@@ -180,6 +182,7 @@ def main():
             pg.wait_for_timeout(700)
             st = json.loads(get("/state"))["players"]
             assert st[3]["name"] == "Alice" and st[3]["tm"] == 1, st[3]
+            assert st[3]["life"] == life0 - 4 and st[0]["life"] == life0, (st[3], st[0])   # life moves too
             assert st[0]["name"] == "P1" and st[0]["tm"] == 0, st[0]
             assert pg.evaluate("me") == 3       # this phone follows to the new seat
             pg.click("#mev button:has-text('Move to another seat')")

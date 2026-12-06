@@ -593,6 +593,76 @@ void rename_seat(int p, const char *name)
 
 /* Randomize seats: each player (name, colour, team, partner) moves to a
    new seat; life and counters stay with the seat (rr_shuffle_seats). */
+/* A player changes seats: everything of theirs moves with them (life,
+   counters, commander damage dealt and taken, partner, out, team,
+   colour, result, clock), and everything that points at a seat
+   (monarch, initiative, whose turn, the life log, pass undo) follows.
+   Whoever sat at the other seat swaps over. An empty seat (named P1..P8)
+   keeps its own number and colour. */
+#define SWAP(x, y) do { __typeof__(x) t_ = (x); (x) = (y); (y) = t_; } while (0)
+static int swap_map(int s, int a, int b) { return s == a ? b : s == b ? a : s; }
+
+void swap_seats(int a, int b)
+{
+    int i;
+    char tmp[NAME_LEN];
+    if (!valid_seat(a) || !valid_seat(b) || a == b) return;
+    memcpy(tmp, gs.names[a], NAME_LEN);
+    memcpy(gs.names[a], gs.names[b], NAME_LEN);
+    memcpy(gs.names[b], tmp, NAME_LEN);
+    SWAP(gs.life[a], gs.life[b]);
+    for (i = 0; i < COUNTER_COUNT; i++) SWAP(gs.counters[a][i], gs.counters[b][i]);
+    /* commander damage [source][target]: swap the rows, then the columns */
+    for (i = 0; i < MAX_PLAYERS; i++) {
+        SWAP(gs.cmd[a][i], gs.cmd[b][i]);
+        SWAP(gs.cmd_partner[a][i], gs.cmd_partner[b][i]);
+    }
+    for (i = 0; i < MAX_PLAYERS; i++) {
+        SWAP(gs.cmd[i][a], gs.cmd[i][b]);
+        SWAP(gs.cmd_partner[i][a], gs.cmd_partner[i][b]);
+    }
+    SWAP(gs.partner[a], gs.partner[b]);
+    SWAP(gs.out[a], gs.out[b]);
+    SWAP(gs.out_manual[a], gs.out_manual[b]);
+    SWAP(gs.elim[a], gs.elim[b]);
+    SWAP(gs.team[a], gs.team[b]);
+    SWAP(gs.color_index[a], gs.color_index[b]);
+    SWAP(gs.color_override[a], gs.color_override[b]);
+    SWAP(gs.color_life[a], gs.color_life[b]);
+    SWAP(gs.result[a], gs.result[b]);
+    SWAP(gs.result_auto[a], gs.result_auto[b]);
+    memcpy(tmp, gs.result_name[a], NAME_LEN);
+    memcpy(gs.result_name[a], gs.result_name[b], NAME_LEN);
+    memcpy(gs.result_name[b], tmp, NAME_LEN);
+    SWAP(gs.player_ms[a], gs.player_ms[b]);
+    /* commander damage that knocked someone out names its source seat (+8: partner) */
+    for (i = 0; i < MAX_PLAYERS; i++)
+        if (gs.elim[i].valid && gs.elim[i].type == EVT_CMD) {
+            int s = gs.elim[i].source & 7;
+            gs.elim[i].source = (int8_t)(swap_map(s, a, b) | (gs.elim[i].source & 8));
+        }
+    /* things that point at a seat */
+    gs.monarch = (int8_t)swap_map(gs.monarch, a, b);
+    gs.initiative = (int8_t)swap_map(gs.initiative, a, b);
+    gs.active = (int8_t)swap_map(gs.active, a, b);
+    gs.round_start = (int8_t)swap_map(gs.round_start, a, b);
+    for (i = 0; i < gs.pass_undo_n && i < 8; i++) gs.pass_undo[i].player = (int8_t)swap_map(gs.pass_undo[i].player, a, b);
+    for (i = 0; i < LOG_MAX; i++) {
+        log_entry_t *e = &gs.log[i];
+        e->player = (int8_t)swap_map(e->player, a, b);
+        if (e->type == EVT_CMD) e->source = (int8_t)(swap_map(e->source & 7, a, b) | (e->source & 8));
+    }
+    /* an empty seat stays "P<its number>" with its own colour */
+    for (int k = 0; k < 2; k++) {
+        int p = k ? b : a;
+        if (is_default_name(gs.names[p])) {
+            snprintf(gs.names[p], NAME_LEN, "P%d", p + 1);
+            if (!gs.color_override[p]) gs.color_index[p] = (int8_t)p;
+        }
+    }
+    changed();
+}
+
 void shuffle_seats(void)
 {
     int n = game_players(), i, order[MAX_PLAYERS];

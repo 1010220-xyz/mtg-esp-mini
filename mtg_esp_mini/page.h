@@ -325,37 +325,24 @@ function seatSel(x){SW.sel=x;SW.from=S.players.findIndex(p=>p.name==x);seatWiz(1
 function seatNew(){const v=$('nmi').value.trim().slice(0,15);if(!v)return;$('nmi').value='';$('nmi').blur();seatSel(v);}
 function seatTap(i){const P=S.players;
  if(!SW.sel){if(!isDef(P[i].name)){SW.sel=P[i].name;SW.from=i;seatWiz(1);}return;}
- const x=SW.sel,f=SW.from,o=P[i].name,E=encodeURIComponent;SW.sel=null;SW.from=-1;
+ const x=SW.sel,f=SW.from,E=encodeURIComponent;SW.sel=null;SW.from=-1;
  if(f==i)return seatWiz(1);
- const q=['p='+i+'&name='+E(x)];
- if(f>=0)q.push(isDef(o)?'p='+f+'&name=P'+(f+1):'p='+f+'&name='+E(o));
- if(f>=0&&isDef(o))q.push('p='+f+'&color=-1');
- seatSend(q);}
+ /* a seated player moves with everything; a name from the list takes the seat */
+ seatSend(f>=0?['swap='+f+'&with='+i]:['p='+i+'&name='+E(x)]);}
 function seatClear(){if(!confirm('Clear the names from all seats?'))return;
  const q=[];S.players.forEach((p,i)=>{q.push('p='+i+'&name=P'+(i+1));q.push('p='+i+'&color=-1');});SW={sel:null,from:-1};seatSend(q);}
-/* Me > Move to another seat: this player (name, colour, team, partner)
-   goes to the tapped seat; whoever sat there swaps over. Life and
-   counters belong to the seat and stay. */
-function colorArg(p){return p.lc?-2:(p.ci<0?-1:p.ci);}
+/* Me > Move to another seat: the player goes to the tapped seat with
+   everything (life, counters, damage, team, colour...), done on the
+   device in one step; whoever sat there swaps over. */
 function moveSheet(){if(!S||!(me>=0&&me<S.players.length))return;open=-1;kind='m';
- const P=S.players,n=P.length,lay=L[Math.min(Math.max(n,1),8)],started=S.turn>0||P.some(p=>p.life!=S.life0);
+ const P=S.players,n=P.length,lay=L[Math.min(Math.max(n,1),8)];
  let h=`<div class="row" style="justify-content:space-between"><b style="font-size:18px">Move ${esc(P[me].name)}</b><button onclick="closeS()">Cancel</button></div>
- <div class="row">Tap the seat to move to. Someone already there swaps with you.</div>
- ${started?'<div class="row" style="color:#ffcc80">A game is under way: life and counters stay with the seat, only the player moves.</div>':''}
+ <div class="row">Tap the seat to move to. Life, counters and damage move too. Someone already there swaps with you.</div>
  <div class="smap pick">`;
  for(let i=0;i<n;i++){const r=lay[i],p=P[i],e=isDef(p.name);
   h+=`<button class="${e?'emp':''}${i==me?' sel':''}" style="left:${r[0]/3.2}%;top:${r[1]/2.4}%;width:${r[2]/3.2}%;height:${r[3]/2.4}%;background:${p.color};color:${p.text}" onclick="moveTo(${i})"><small>Seat ${i+1}</small>${e?'Empty':esc(p.name)}</button>`;}
  showS(h+'</div>');}
-function moveTo(t){const f=me;if(t==f)return closeS();closeS();
- fetch('/state').then(r=>r.json()).then(s=>{S=s;moveNow(f,t);});}   /* fresh: names/teams may have just changed */
-function moveNow(f,t){const P=S.players;if(!P[f]||!P[t])return;
- const a=P[f],b=P[t],E=encodeURIComponent,q=[];
- /* name first (it can apply a saved colour), then colour, team, partner */
- q.push('p='+t+'&name='+E(a.name));q.push('p='+f+'&name='+(isDef(b.name)?'P'+(f+1):E(b.name)));
- q.push('p='+t+'&color='+colorArg(a));q.push('p='+f+'&color='+(isDef(b.name)?-1:colorArg(b)));
- if(a.tm!=b.tm){q.push('p='+t+'&team='+a.tm);q.push('p='+f+'&team='+b.tm);}
- if(a.pt!=b.pt){q.push('partner='+t+'&on='+(a.pt?1:0));q.push('partner='+f+'&on='+(b.pt?1:0));}
- setMe(t);seatSend(q);}
+function moveTo(t){const f=me;closeS();if(t==f)return;setMe(t);seatSend(['swap='+f+'&with='+t]);}
 function seatSend(q){q.reduce((a,x)=>a.then(()=>fetch('/act?'+x)),Promise.resolve())
  .then(()=>Promise.all([fetch('/state').then(r=>r.json()),lists()])).then(([s])=>{S=s;draw();}).catch(()=>seatWiz(1));}
 

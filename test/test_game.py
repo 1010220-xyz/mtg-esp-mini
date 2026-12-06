@@ -262,6 +262,73 @@ def shuffle_keeps_life_with_seat(h):
 
 
 @test
+def moving_seats_takes_everything(h):
+    for i, n in enumerate(["A", "B", "C", "D"]):
+        h.act("p=%d&name=%s" % (i, n))
+    h.act("tracker=1")                  # seat 0's turn
+    h.act("pass=1")                     # B's turn (seat 1)
+    h.act("p=1&team=2")
+    h.act("p=1&color=5")
+    h.act("partner=1&on=1")
+    h.act("p=1&c=2&d=3")                # B: 3 poison
+    h.act("t=2&s=1&pt=0&d=7")           # B hits C for 7
+    h.act("t=3&s=1&pt=1&d=4")           # B's partner hits D for 4
+    h.act("t=1&s=0&pt=0&d=6")           # A hits B for 6
+    h.act("monarch=1")                  # (after the hits: damage takes the monarch)
+    h.act("initiative=3")
+    h.tick(2000)
+    h.act("p=1&d=-5")                   # B loses 5 (the last change)
+    h.tick(1000)
+    before = h.state()
+    ev_before = h.j("/chart")["ev"]
+    h.act("swap=1&with=3")              # B and D swap seats
+    after = h.state()
+    m = {0: 0, 1: 3, 2: 2, 3: 1}
+    P0, P1 = before["players"], after["players"]
+    for i in range(4):
+        for k in ("name", "life", "c", "pt", "tm", "team", "color", "out", "r", "ci", "lc", "t"):
+            assert P1[m[i]][k] == P0[i][k], (i, k, P0[i][k], P1[m[i]][k])
+        for s_ in range(4):                 # damage s_ dealt to i, both renumbered
+            assert P1[m[i]]["cmd"][m[s_]] == P0[i]["cmd"][s_], (i, s_)
+    assert P1[3]["name"] == "B" and P1[3]["life"] == 29 and P1[2]["cmd"][3] == [7, 0]
+    assert P1[1]["cmd"][3] == [0, 4]   # D (now seat 1) took B's partner damage
+    assert after["monarch"] == 3 and after["initiative"] == 1
+    assert after["active"] == 3 and P1[3]["name"] == "B"   # still B's turn
+    ev_after = h.j("/chart")["ev"]
+    assert ev_after == [[m[e[0]]] + e[1:] for e in ev_before], (ev_before, ev_after)
+    h.act("undo=1")                     # undo B's -5: it finds B in the new seat
+    assert lives(h)[3] == 34 and lives(h)[1] == P0[3]["life"]
+    h.act("pass=1")                     # turn order is by seat now: seat 3 -> 0
+    assert h.state()["active"] == 0
+
+
+@test
+def moving_to_an_empty_seat(h):
+    s0 = h.state()["players"]
+    h.act("p=0&name=Ann")
+    h.act("p=0&d=-7")
+    h.act("swap=0&with=2")              # seats 2 is empty (P3)
+    P = h.state()["players"]
+    assert P[2]["name"] == "Ann" and P[2]["life"] == 33
+    assert P[0]["name"] == "P1" and P[0]["color"] == s0[0]["color"]   # an empty seat keeps its own number and colour
+    assert P[2]["color"] == s0[0]["color"]                          # Ann keeps hers
+    h.act("swap=0&with=0")              # same seat, out of range: nothing
+    h.act("swap=0&with=9")
+    assert [p["name"] for p in h.state()["players"]] == ["P1", "P2", "Ann", "P4"]
+
+
+@test
+def moving_seats_keeps_bring_back(h):
+    for _ in range(3):
+        h.act("t=2&s=1&pt=0&d=7")       # seat 1 knocks seat 2 out with commander damage
+    assert h.state()["players"][2]["out"]
+    h.act("swap=1&with=3")              # the attacker moves to seat 3
+    h.act("p=2&out=0")                  # bring back undoes the last hit, from seat 3 now
+    P = h.state()["players"]
+    assert not P[2]["out"] and P[2]["life"] == 26 and P[2]["cmd"][3] == [14, 0] and P[2]["cmd"][1] == [0, 0]
+
+
+@test
 def chart_events(h):
     h.act("p=0&d=-3")
     h.tick(1000)
