@@ -3,6 +3,7 @@
 against test/serve.py and clicks through every tab. Fails on any
 JavaScript error. Needs: pip install playwright, and Chrome.
 Usage: python3 test/test_page.py [--shots DIR]"""
+import json
 import os
 import subprocess
 import sys
@@ -118,6 +119,51 @@ def main():
             pg.click("#p-setup button:has-text('Start new game')")
             pg.wait_for_timeout(500)
             assert get("/state").count('"name"') == 6
+
+            # Seating opens by itself: type a name, tap its seat
+            def names():
+                return [p["name"] for p in json.loads(get("/state"))["players"]]
+            seat = lambda i: pg.locator(".smap button").nth(i)
+            pg.wait_for_selector(".smap")
+            assert pg.locator(".smap button").count() == 6
+            for i in range(6):                  # start from empty seats
+                if names()[i] != "P%d" % (i + 1):
+                    pg.click("#sh button:has-text('Clear all seats')")
+                    pg.wait_for_timeout(500)
+                    break
+            assert names() == ["P1", "P2", "P3", "P4", "P5", "P6"], names()
+            pg.fill("#nmi", "Alice")
+            pg.click("#sh button:has-text('Add')")
+            assert "Tap the seat for" in pg.inner_text("#swt")
+            seat(2).click()
+            pg.wait_for_timeout(500)
+            assert names()[2] == "Alice", names()
+            shot("8a-seating")
+            # a saved name: Bob, typed once, then picked from the list
+            pg.fill("#nmi", "Bob")
+            pg.press("#nmi", "Enter")
+            seat(0).click()
+            pg.wait_for_timeout(500)
+            assert names()[0] == "Bob", names()
+            # move Alice to an empty seat: her old seat empties
+            seat(2).click()
+            seat(4).click()
+            pg.wait_for_timeout(500)
+            assert names()[2] == "P3" and names()[4] == "Alice", names()
+            # Bob onto Alice's seat: they swap
+            pg.click("#sh .row button:text-is('Bob')")
+            seat(4).click()
+            pg.wait_for_timeout(500)
+            assert names()[0] == "Alice" and names()[4] == "Bob", names()
+            assert pg.inner_text(".smap button >> nth=0").endswith("Alice")
+            pg.click("#sh button:has-text('Done')")
+            pg.wait_for_timeout(300)
+            assert not pg.is_visible("#sh")
+            # it's also under Setup > Seats
+            tab("setup")
+            pg.click("#p-setup button:has-text('Seat players')")
+            pg.wait_for_selector(".smap")
+            pg.click("#sh button:has-text('Done')")
             tab("table")
             pg.wait_for_timeout(300)
             assert pg.locator("#tbl .t").count() == 6

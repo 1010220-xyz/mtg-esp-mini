@@ -30,6 +30,12 @@ Changes since the first build (not on a board yet, need a new build):
   released within 1 s, which was easy to miss), plus home Wi-Fi signal.
 - Rollback code checks CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE as well as the
   old name CONFIG_APP_ROLLBACK_ENABLE.
+- Seating (phone page only, no firmware API change): after Start new game
+  a "Seat players" screen opens with a map of the table. Pick a saved name
+  or type a new one, then tap the seat. Tap a seated player to move them;
+  onto an occupied seat the two swap. Seats named P1..P8 count as empty.
+  "Clear all seats" resets names and colours. Also under Setup → Seats.
+  Tested in test_page.py. MTG-ESP's page could get the same screen.
 - `latest.json: HTTP 404` on the first board is expected: Pages isn't set
   up and there's no release yet.
 

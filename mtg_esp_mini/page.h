@@ -59,6 +59,12 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:5px 4px;t
 canvas{width:100%;background:#0b0b16;border-radius:8px}
 #leg{font-size:12px;display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
 .hint{text-align:center;opacity:.6;font-size:12px;margin:6px 10px}
+.smap{position:relative;width:100%;padding-top:62%;margin:8px 0}
+.smap button{position:absolute;border:2px solid #000;border-radius:6px;padding:2px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:15px;font-weight:700;overflow:hidden;white-space:nowrap}
+.smap button small{font-size:11px;font-weight:400;opacity:.8}
+.smap button.emp{background:#22222f!important;color:#bbb!important;border:2px dashed #666;font-weight:400}
+.smap.pick button:not(.sel){outline:2px solid #80cbc4;outline-offset:-5px}
+#swt{font-size:15px;margin:4px 0;min-height:36px}
 </style></head><body>
 <header><b>MTG-ESP Mini</b><a href="/wifi">Wi-Fi</a></header>
 <nav id="nav"><button data-t="table">Table</button><button data-t="me">Me</button><button data-t="game">Game</button><button data-t="tools">Tools</button><button data-t="setup">Setup</button></nav>
@@ -217,7 +223,8 @@ function drawSetup(){if(!draft)draft={np:S.np,track:S.track,life:S.life0};const 
  <div class="row"><span class="lbl"></span>${[20,25,30,40].map(v=>`<button class="${draft.life==v?'sel':''}" onclick="draft.life=${v};drawSetup()">${v}</button>`).join('')}</div>
  <div class="row"><button class="go" onclick="newGame()">${same?'Start new game':'Start new game with this setup'}</button>${same?'':'<button onclick="draft=null;drawSetup()">Undo changes</button>'}</div>
 </div>
- <div class="sec"><h3>Seats</h3><p class="hint" style="text-align:left;margin:0 0 6px">Colour · name · team</p>`;
+ <div class="sec"><h3>Seats</h3><div class="row"><button class="go" onclick="SW=null;seatWiz()">Seat players</button></div>
+ <p class="hint" style="text-align:left;margin:0 0 6px">Colour · name · team</p>`;
  P.forEach((p,i)=>{h+=`<div class="st"><button class="sw" style="background:${p.color}" onclick="colorSheet(${i})"></button>
   <button class="nm" style="text-align:left" onclick="nameSheet(${i})">${esc(p.name)} ✎</button>
   <button onclick="act('p=${i}&team=${(p.tm+1)%5}')">Team ${TN[p.tm]}</button></div>`;});
@@ -280,10 +287,47 @@ function otaWait(){const old=DS.ver,t0=Date.now();otaMsg('Installed. The device 
   .catch(()=>{if(Date.now()-t0<120000)setTimeout(tick,2000);else otaMsg('The device hasn\'t come back yet. Reconnect this phone to its Wi-Fi and reload the page.');});
  setTimeout(tick,5000);}
 function newGame(){const d=draft;if(!confirm('Start a new game: '+d.np+' players, '+d.life+' life? This clears life, counters and the timer.'))return;
- act('newgame=1&np='+d.np+'&track='+d.track+'&life='+d.life).then(()=>{draft=null;});}
+ fetch('/act?newgame=1&np='+d.np+'&track='+d.track+'&life='+d.life).then(()=>Promise.all([fetch('/state').then(r=>r.json()),lists()]))
+ .then(([s])=>{S=s;draft=null;SW=null;draw();seatWiz();});}
+
+/* ---------- seating: pick a name, then tap the seat ----------
+   Seats named P1..P8 count as empty. Moving a seated player onto
+   someone else's seat swaps the two. */
+let SW=null,SWH='';
+const isDef=n=>/^P[1-9]$/.test(n);
+function seatWiz(keep){if(!S)return;const old=$('nmi')?$('nmi').value:'';open=-1;kind='w';if(!SW)SW={sel:null,from:-1};
+ const P=S.players,n=P.length,lay=L[Math.min(Math.max(n,1),8)],sel=SW.sel;
+ let h=`<div class="row" style="justify-content:space-between"><b style="font-size:18px">Seat players</b><button class="go" onclick="closeS();setTab('table')">Done</button></div>
+ <div id="swt" class="row">${sel?`<span style="flex:1">Tap the seat for <b>${esc(sel)}</b></span><button onclick="SW.sel=null;SW.from=-1;seatWiz(1)">Cancel</button>`
+  :'<span style="opacity:.75;flex:1">Pick a name below (or type a new one), then tap their seat. Tap a seated player to move them.</span>'}</div>
+ <div class="smap${sel?' pick':''}">`;
+ for(let i=0;i<n;i++){const r=lay[i],p=P[i],e=isDef(p.name);
+  h+=`<button class="${e?'emp':''}${SW.from==i?' sel':''}" style="left:${r[0]/3.2}%;top:${r[1]/2.4}%;width:${r[2]/3.2}%;height:${r[3]/2.4}%;background:${p.color};color:${p.text}" onclick="seatTap(${i})"><small>Seat ${i+1}</small>${e?'Empty':esc(p.name)}</button>`;}
+ h+=`</div><div class="row"><input id="nmi" maxlength="15" placeholder="New player name" autocapitalize="words" style="flex:1" onkeydown="if(event.key=='Enter')seatNew()"><button class="go" onclick="seatNew()">Add</button></div>`;
+ const nm=(LI&&LI.names)||[],seated=P.map(p=>p.name);
+ if(nm.length)h+='<h3>Saved names</h3><div class="row">'+nm.map((x,k)=>`<button class="${x==sel?'sel':''}${seated.includes(x)?' dim':''}" onclick="seatSel(LI.names[${k}])">${esc(x)}</button>`).join('')+
+  '</div><p class="hint" style="text-align:left;margin:2px 0">Faded names are already seated.</p>';
+ h+=`<div class="row" style="margin-top:10px"><button class="warn" onclick="seatClear()">Clear all seats</button></div>`;
+ if(keep&&h==SWH&&$('sheet').style.display=='block')return;SWH=h;
+ showS(h,keep);if(old)$('nmi').value=old;
+ if(!LI)lists().then(()=>{if(kind=='w')seatWiz(1);});}
+function seatSel(x){SW.sel=x;SW.from=S.players.findIndex(p=>p.name==x);seatWiz(1);}
+function seatNew(){const v=$('nmi').value.trim().slice(0,15);if(!v)return;$('nmi').value='';$('nmi').blur();seatSel(v);}
+function seatTap(i){const P=S.players;
+ if(!SW.sel){if(!isDef(P[i].name)){SW.sel=P[i].name;SW.from=i;seatWiz(1);}return;}
+ const x=SW.sel,f=SW.from,o=P[i].name,E=encodeURIComponent;SW.sel=null;SW.from=-1;
+ if(f==i)return seatWiz(1);
+ const q=['p='+i+'&name='+E(x)];
+ if(f>=0)q.push(isDef(o)?'p='+f+'&name=P'+(f+1):'p='+f+'&name='+E(o));
+ if(f>=0&&isDef(o))q.push('p='+f+'&color=-1');
+ seatSend(q);}
+function seatClear(){if(!confirm('Clear the names from all seats?'))return;
+ const q=[];S.players.forEach((p,i)=>{q.push('p='+i+'&name=P'+(i+1));q.push('p='+i+'&color=-1');});SW={sel:null,from:-1};seatSend(q);}
+function seatSend(q){q.reduce((a,x)=>a.then(()=>fetch('/act?'+x)),Promise.resolve())
+ .then(()=>Promise.all([fetch('/state').then(r=>r.json()),lists()])).then(([s])=>{S=s;draw();}).catch(()=>seatWiz(1));}
 
 /* ---------- sheets: player, name, colour ---------- */
-function closeS(){open=-1;kind='';$('sheet').style.display='none';}
+function closeS(){open=-1;kind='';SW=null;$('sheet').style.display='none';}
 function showS(h,keep){const st=$('sh').scrollTop;$('sh').innerHTML=h;$('sheet').style.display='block';if(keep)$('sh').scrollTop=st;}
 function sheet(i,keep){if(!S||!S.players[i])return;open=i;kind='p';const p=S.players[i];
  let h=`<div class="row" style="justify-content:space-between"><b style="font-size:18px">${esc(p.name)}${p.out?' (out)':''}</b><button onclick="closeS()">Close</button></div>
@@ -341,7 +385,7 @@ function draw(){document.querySelectorAll('#nav button').forEach(b=>b.classList.
  $('p-turn').style.display=(tab=='table'||tab=='me')?'block':'none';$('p-ota').style.display=tab=='setup'?'block':'none';
  $('pz').textContent=S.paused?'Resume':'Pause';$('trk').textContent='Turn Tracker: '+(S.tracker?'ON':'OFF');
  if(tab=='table')drawTable();else if(tab=='me')drawMe();else if(tab=='game')drawGame();else if(tab=='setup')drawSetup();
- if(open>=0&&kind=='p')sheet(open,true);}
+ if(open>=0&&kind=='p')sheet(open,true);if(kind=='w')seatWiz(true);}
 function load(){if(busy)return;busy=true;fetch('/state').then(r=>r.json()).then(s=>{busy=false;S=s;if(me>=S.players.length)me=-1;
  const a=document.activeElement;if(a&&a.tagName=='INPUT')return;draw();}).catch(()=>{busy=false;});}
 function chart(){Promise.all([fetch('/chart').then(r=>r.json()),fetch('/state').then(r=>r.json())]).then(([c,s])=>{
