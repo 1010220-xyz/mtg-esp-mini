@@ -12,6 +12,26 @@ the page works unchanged apart from the edits listed in `page.h`.
 
 ## Current version: 0.1.0 (first version, not yet run on a board)
 
+Status (2026-12-05): repo pushed to `main`, and the Tests workflow passes
+on GitHub. The first **Build Firmware** run was in progress (this is the
+first compile of the board code: `mtg_esp_mini.ino`, `ota.cpp`). Next:
+1. If the build failed, fix the compile errors from its log.
+2. The user flashes `-full.bin` at 0x0 and sends the serial log. Work
+   through "To check on the first board" below.
+3. The user turns on Settings → Pages → Source: GitHub Actions (one-time).
+4. Once it works on the board: the user tags `v0.1.0` (pushing a tag from
+   the cloud workspace is refused, so give them the command).
+
+Notes:
+- "Node.js 20 is deprecated" warnings on actions/upload-artifact@v4 and
+  setup-python@v5 are harmless (GitHub runs them on Node 24). Bump those
+  actions only after checking which newer versions exist.
+- The claude.ai Project's instructions are written for MTG_knobby
+  (crowpanel-1.46 branch). For this repo: branch `main`, version in
+  `mtg_esp_mini/version.h` (MINI_VERSION), and the same working rules:
+  ask before building, code changes and PC tests are fine, the user builds
+  with Actions and sends logs, commit locally and push when asked.
+
 Done and tested on a PC:
 - Game: life, group life changes (teams), commander and partner damage,
   counters, elimination (0 life, 21 commander, 10 poison) plus bring-back
