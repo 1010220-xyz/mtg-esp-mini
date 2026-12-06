@@ -1,6 +1,10 @@
-# Release: runs when a tag like v0.2.0 is pushed. The tag must match
-# MINI_VERSION in mtg_esp_mini/version.h.
-#   git tag v0.2.0 && git push origin v0.2.0
+# Release. Two ways to start it:
+#   - GitHub > Actions > "Release" > Run workflow (branch main): releases
+#     the version in mtg_esp_mini/version.h, making the tag v<version>.
+#     Refused if that tag already exists (bump version.h first).
+#   - pushing a tag like v0.2.0 (it must match version.h). Note: Pages
+#     may refuse to publish from a tag (its environment usually allows
+#     only main); Run workflow on main avoids that.
 # 1. builds the firmware (build-firmware.yml)
 # 2. makes a GitHub Release with the .bin files
 # 3. publishes the GitHub Pages site: latest.json (where boards and
@@ -10,6 +14,7 @@
 name: Release
 
 on:
+  workflow_dispatch:
   push:
     tags: ["v*"]
 
@@ -19,22 +24,32 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
     steps:
       - uses: actions/checkout@v6
-      - name: Tag matches version.h
+      - id: v
+        name: Version from version.h
         run: |
           ver=$(sed -n 's/^#define MINI_VERSION "\(.*\)"/\1/p' mtg_esp_mini/version.h)
-          if [ "v$ver" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::tag $GITHUB_REF_NAME but version.h says $ver"
+          if [ -z "$ver" ]; then echo "::error::no MINI_VERSION in version.h"; exit 1; fi
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            if [ "v$ver" != "$GITHUB_REF_NAME" ]; then
+              echo "::error::tag $GITHUB_REF_NAME but version.h says $ver"
+              exit 1
+            fi
+          elif git ls-remote --exit-code --tags origin "refs/tags/v$ver" >/dev/null; then
+            echo "::error::v$ver is already released. Bump MINI_VERSION in version.h first."
             exit 1
           fi
+          echo "tag=v$ver" >> "$GITHUB_OUTPUT"
 
   build:
     needs: check
     uses: ./.github/workflows/build-firmware.yml
 
   release:
-    needs: build
+    needs: [check, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -47,12 +62,13 @@ jobs:
       - name: GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*.bin --repo "$GITHUB_REPOSITORY" \
-            --title "MTG-ESP Mini $GITHUB_REF_NAME" --generate-notes
+          gh release create "$TAG" dist/*.bin --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "MTG-ESP Mini $TAG" --generate-notes
 
   pages:
-    needs: release
+    needs: [check, release]
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -68,7 +84,9 @@ jobs:
           merge-multiple: true
           path: dist
       - name: Build the site
-        run: python3 tools/make_site.py "${GITHUB_REF_NAME#v}" dist "$GITHUB_REPOSITORY" site
+        env:
+          TAG: ${{ needs.check.outputs.tag }}
+        run: python3 tools/make_site.py "${TAG#v}" dist "$GITHUB_REPOSITORY" site
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

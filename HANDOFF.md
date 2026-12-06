@@ -31,8 +31,11 @@ Builds so far:
   a password someone chose is kept.
 - 0.1.04: the update screen tells "no release on GitHub yet" (GitHub
   answered 404, board's `norelease` or the phone's 404) apart from
-  "can't reach GitHub". Plan: release v0.1.03 first so a board can test
-  updating to it, then v0.1.04 tests the board's GitHub Releases path.
+  "can't reach GitHub". Release workflow gets a Run workflow button.
+  Plan: release 0.1.04 with Run workflow; the board on 0.1.0 should find
+  it on Pages and install it by itself (old update path). 0.1.03 was built
+  but not released. The next release (0.1.05) then tests the board's new
+  GitHub Releases path.
 
 Status (2026-12-06): the first **Build Firmware** run passed (run
 47619090182): no compiler warnings, firmware 1,303,195 bytes (66% of one
@@ -128,9 +131,13 @@ Updates over Wi-Fi (`ota.cpp`, Setup → Firmware updates on the page):
   C3 included) has `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y`, so it should
   work. Confirm on the board: after an update the log says "new version
   confirmed". Incomplete or corrupt downloads are always rejected.
-- Release: tag `vX.Y.Z` (it must match version.h). release.yml builds, makes
-  the GitHub Release and deploys Pages (installer, manifest.json,
-  latest.json, bins). One-time: Settings → Pages → Source: GitHub Actions.
+- Release: Actions → Release → Run workflow on `main` (no terminal needed;
+  the user's terminal is logged in to a different GitHub account). It
+  takes the version from version.h, refuses if that tag exists, builds,
+  makes the tag + GitHub Release and deploys Pages (installer,
+  manifest.json, latest.json, bins). A pushed `v*` tag also triggers it,
+  but the github-pages environment usually only allows main. One-time:
+  Settings → Pages → Source: GitHub Actions.
 - Repo and Pages URLs are in `version.h` (MINI_REPO_OWNER/NAME).
 
 ## Build

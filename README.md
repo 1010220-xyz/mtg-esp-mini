@@ -127,10 +127,11 @@ python3 test/serve.py           # try the page yourself at http://localhost:8080
 ```
 
 To build the firmware, run **Actions → Build Firmware**. To release, set
-`MINI_VERSION` in `mtg_esp_mini/version.h`, commit, then
-`git tag vX.Y.Z && git push origin vX.Y.Z`. The **Release** workflow
-builds the firmware, makes the GitHub Release and updates the Pages site
-(`latest.json`, the files, the installer). First time only: under
+`MINI_VERSION` in `mtg_esp_mini/version.h`, commit and push, then run
+**Actions → Release → Run workflow** on `main`. It builds the firmware,
+tags `vX.Y.Z`, makes the GitHub Release and updates the Pages site
+(`latest.json`, the files, the installer). Pushing a `vX.Y.Z` tag also
+works, but Pages may refuse to publish from a tag. First time only: under
 **Settings → Pages**, set Source to **GitHub Actions**. To build locally:
 `arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc mtg_esp_mini`
 (ESP32 core 3.3.13).
