@@ -1,0 +1,374 @@
+#!/usr/bin/env python3
+"""Game rule tests: runs test/mini-host (the real game code) and checks
+the answers. Run test/build.sh first. Usage: python3 test/test_game.py"""
+import json
+import os
+import subprocess
+import sys
+import urllib.parse
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+class Host:
+    def __init__(self):
+        self.p = subprocess.Popen([os.path.join(HERE, "mini-host")], stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE)
+
+    def get(self, path):
+        self.p.stdin.write((path + "\n").encode())
+        self.p.stdin.flush()
+        head = self.p.stdout.readline().decode().split()
+        body = self.p.stdout.read(int(head[2])).decode()
+        self.p.stdout.read(1)
+        return int(head[0]), body
+
+    def act(self, q):
+        code, body = self.get("/act?" + q)
+        assert code == 200, (q, code)
+        return body
+
+    def text(self, q):
+        return json.loads(self.act(q))["text"]
+
+    def state(self):
+        return json.loads(self.get("/state")[1])
+
+    def j(self, path):
+        return json.loads(self.get(path)[1])
+
+    def tick(self, ms):
+        self.get("/_tick?ms=%d" % ms)
+
+    def close(self):
+        self.p.stdin.close()
+        self.p.wait()
+        assert self.p.returncode == 0, "test host crashed (see sanitizer output above)"
+
+
+tests = []
+
+
+def test(f):
+    tests.append(f)
+    return f
+
+
+def lives(h):
+    return [p["life"] for p in h.state()["players"]]
+
+
+@test
+def life_and_undo(h):
+    h.act("p=0&d=-3")
+    h.tick(500)                         # separate taps (same moment = one change)
+    h.act("p=1&d=5")
+    assert lives(h) == [37, 45, 40, 40]
+    h.act("undo=1")
+    assert lives(h) == [37, 40, 40, 40]
+    h.act("p=0&d=-30")      # out of range: ignored
+    assert lives(h)[0] == 37
+
+
+@test
+def group_change_and_teams(h):
+    h.act("p=1&team=1")
+    h.act("p=2&team=1")
+    h.act("grp=0&p=1&d=-2")             # opponents of seat 1: not 1, not teammate 2
+    assert lives(h) == [38, 40, 40, 38]
+    h.act("grp=1&p=1&d=-1")             # everyone but me
+    assert lives(h) == [37, 40, 39, 37]
+    h.tick(500)
+    h.act("grp=2&p=1&d=1")              # everyone
+    assert lives(h) == [38, 41, 40, 38]
+    h.act("undo=1")                     # a group change undoes as one
+    assert lives(h) == [37, 40, 39, 37]
+
+
+@test
+def commander_damage_knocks_out_and_bring_back(h):
+    h.act("monarch=2")
+    for _ in range(3):
+        h.act("t=2&s=0&pt=0&d=7")
+    s = h.state()
+    assert s["players"][2]["life"] == 19 and s["players"][2]["cmd"][0] == [21, 0]
+    assert s["players"][2]["out"] and s["monarch"] == 0
+    h.act("p=2&out=0")                  # bring back = undo the last hit
+    s = h.state()
+    assert not s["players"][2]["out"] and s["players"][2]["life"] == 26
+    assert s["players"][2]["cmd"][0] == [14, 0]
+    h.act("p=2&d=-5")                   # life changes work again
+    assert lives(h)[2] == 21
+
+
+@test
+def partner_damage(h):
+    h.act("t=1&s=0&pt=1&d=5")           # no partner yet: ignored
+    assert h.state()["players"][1]["cmd"][0] == [0, 0]
+    h.act("partner=0&on=1")
+    h.act("t=1&s=0&pt=1&d=5")
+    assert h.state()["players"][1]["cmd"][0] == [0, 5]
+    h.act("partner=0&on=0")             # partner off: its damage goes
+    assert h.state()["players"][1]["cmd"][0] == [0, 0]
+
+
+@test
+def poison_and_counters(h):
+    for _ in range(10):
+        h.act("p=3&c=2&d=1")
+    assert h.state()["players"][3]["out"]
+    h.act("p=3&out=0")
+    p = h.state()["players"][3]
+    assert not p["out"] and p["c"][2] == 9
+    h.act("p=0&c=7&d=1")
+    h.act("p=0&c=7&d=1")                # City's Blessing stays 1
+    h.act("p=0&c=0&d=-1")               # never below 0
+    assert h.state()["players"][0]["c"][7] == 1 and h.state()["players"][0]["c"][0] == 0
+
+
+@test
+def zero_life_and_option(h):
+    h.act("p=0&d=-20")
+    h.act("p=0&d=-20")
+    assert h.state()["players"][0]["out"]
+    h.act("p=0&d=5")                    # out: ignored
+    assert lives(h)[0] == 0
+    h.act("newgame=1")
+    h.act("opt=ae&v=0")
+    h.act("p=0&d=-20")
+    h.act("p=0&d=-20")
+    s = h.state()
+    assert s["ae"] == 0 and not s["players"][0]["out"] and s["players"][0]["life"] == 0
+
+
+@test
+def results_and_stats(h):
+    h.act("p=0&name=Alice")
+    h.act("p=1&name=Bob")
+    h.act("p=2&result=2")               # scooped: out
+    assert h.state()["players"][2]["out"]
+    h.act("p=0&result=3")               # Alice won: others without a result lose
+    r = [p["r"] for p in h.state()["players"]]
+    assert r == [3, 1, 2, 1], r
+    h.act("p=1&result=3")               # Bob won instead
+    r = [p["r"] for p in h.state()["players"]]
+    assert r == [1, 3, 2, 1], r
+    stats = {s[0]: s[1:] for s in h.j("/lists")["stats"]}
+    assert stats["Bob"] == [1, 0, 0] and stats["Alice"] == [0, 1, 0], stats
+    h.act("p=2&result=0")               # clearing a result brings the seat back
+    assert not h.state()["players"][2]["out"]
+
+
+@test
+def team_win(h):
+    h.act("p=0&team=1")
+    h.act("p=1&team=1")
+    h.act("p=0&result=3")
+    r = [p["r"] for p in h.state()["players"]]
+    assert r == [3, 3, 1, 1], r
+
+
+@test
+def names_and_colours(h):
+    h.act("p=0&name=" + urllib.parse.quote("Zoë the Great Planeswalker"))
+    name = h.state()["players"][0]["name"]
+    assert name == "Zoë the Great", name           # 15 bytes, letter kept whole
+    h.act("p=0&color=4")                           # Red, remembered on the name
+    h.act("p=1&name=" + urllib.parse.quote("Zoë the Great"))
+    s = h.state()
+    assert s["players"][1]["ci"] == 4 and s["players"][1]["color"] == "#FF5252"
+    assert h.j("/lists")["names"][0] == "Zoë the Great"
+    h.act("p=2&color=-2")                          # life colour
+    assert h.state()["players"][2]["lc"] == 1
+    assert h.text("p=3&newcolor=200&shade=0") == "ok"
+    pal = h.j("/lists")["pal"]
+    assert len(pal) == 19 and pal[18][2] == 1
+    assert h.state()["players"][3]["ci"] == 18
+    assert h.text("delcolor=18") == "ok"
+    p3 = h.state()["players"][3]
+    assert p3["ci"] == -1 and p3["color"] == "#FFEA61"   # back to the seat colour
+    for k in range(8):
+        assert h.text("p=3&newcolor=%d&shade=1" % (k * 30)) == "ok"
+    assert h.text("p=3&newcolor=300&shade=2") == "full"
+
+
+@test
+def turn_tracker(h):
+    h.act("tracker=1")
+    s = h.state()
+    assert s["tracker"] and s["active"] == 0 and s["turn"] == 1
+    h.tick(5000)
+    h.act("pass=1")
+    h.tick(3000)
+    s = h.state()
+    assert s["active"] == 1 and s["turn"] == 1 and s["players"][0]["t"] == 5000
+    assert s["this_ms"] == 3000 and s["game_ms"] == 8000
+    h.act("p=2&out=1")
+    h.act("pass=1")                     # skips the seat that is out
+    assert h.state()["active"] == 3
+    h.act("pass=1")                     # back round to seat 0: round 2
+    s = h.state()
+    assert s["active"] == 0 and s["turn"] == 2
+    h.act("timer=undo")
+    s = h.state()
+    assert s["active"] == 3 and s["turn"] == 1
+    h.act("timer=pause")
+    h.tick(10000)
+    s = h.state()
+    assert s["paused"] and s["game_ms"] == 8000
+    h.act("timer=pause")
+    h.tick(1000)
+    assert h.state()["game_ms"] == 9000
+    h.act("timer=round")
+    s = h.state()
+    assert s["turn"] == 2 and s["active"] == 0
+    h.act("timer=stop")
+    assert h.state()["turn"] == 0
+
+
+@test
+def timer_without_tracker(h):
+    h.act("timer=start")
+    h.tick(2000)
+    s = h.state()
+    assert s["turn"] == 1 and s["active"] == -1 and s["game_ms"] == 2000
+    h.act("pass=1")
+    assert h.state()["turn"] == 2
+
+
+@test
+def random_first_and_new_game(h):
+    t = h.text("first=1")
+    s = h.state()
+    assert t.endswith("goes first") and s["tracker"] and s["players"][s["active"]]["name"] in t
+    h.act("p=0&d=-5")
+    h.act("p=0&name=Kim")
+    h.act("newgame=1&np=6&track=6&life=30")
+    s = h.state()
+    assert s["np"] == 6 and len(s["players"]) == 6 and lives(h) == [30] * 6
+    assert s["players"][0]["name"] == "Kim"           # names stay
+    assert h.j("/chart")["ev"] == []
+
+
+@test
+def shuffle_keeps_life_with_seat(h):
+    for i, n in enumerate(["A", "B", "C", "D"]):
+        h.act("p=%d&name=%s" % (i, n))
+    h.act("p=0&d=-10")
+    h.text("shuffle=1")
+    s = h.state()
+    assert sorted(p["name"] for p in s["players"]) == ["A", "B", "C", "D"]
+    assert s["players"][0]["life"] == 30
+
+
+@test
+def chart_events(h):
+    h.act("p=0&d=-3")
+    h.tick(1000)
+    h.act("t=1&s=0&pt=0&d=4")
+    h.act("p=2&c=2&d=1")                # counters are not on the chart
+    ev = h.j("/chart")["ev"]
+    assert ev == [[1, -4, 0], [0, -3, 1000]], ev
+
+
+@test
+def reboot_keeps_everything(h):
+    h.act("p=0&name=Rae")
+    h.act("p=0&d=-7")
+    h.act("tracker=1")
+    h.tick(4000)
+    h.act("p=1&team=2")
+    assert h.get("/_reboot")[1] == "ok"
+    s = h.state()
+    assert s["players"][0]["name"] == "Rae" and s["players"][0]["life"] == 33
+    assert s["players"][1]["tm"] == 2 and s["tracker"]
+    assert s["this_ms"] == 4000 and s["game_ms"] == 4000
+    h.tick(1000)
+    assert h.state()["game_ms"] == 5000
+    assert h.j("/chart")["ev"] == [[0, -7, 5000]]
+    h.act("undo=1")                     # undo still works after a restart
+    assert lives(h)[0] == 40
+
+
+@test
+def dice_and_picks(h):
+    t = h.text("dice=3&sides=6")
+    assert t.startswith("3d6: ") and " = " in t
+    assert h.text("coin=1") in ("Heads", "Tails")
+    h.act("p=0&team=1")
+    h.act("p=1&team=1")
+    for _ in range(20):                 # opponents of seat 0: never seat 0 or 1
+        assert h.text("pick=2&me=0") in ("Random player: P3", "Random player: P4")
+
+
+@test
+def planechase(h):
+    pc = h.j("/plane")
+    assert len(pc["cards"]) == 1 and not pc["cards"][0]["phen"]
+    h.get("/act?plane=ctr")
+    h.get("/act?plane=ctr")
+    assert h.j("/plane")["ctr"] == 2
+    h.get("/act?plane=roll")
+    assert h.j("/plane")["cost"] == 1
+    # walk until the Interplanar Tunnel turns up, then pick from it
+    for _ in range(200):
+        pc = h.j("/plane")
+        if pc["cards"] and pc["cards"][0]["name"] == "Interplanar Tunnel":
+            break
+        h.get("/act?plane=walk")
+    else:
+        raise AssertionError("never reached the tunnel")
+    h.get("/act?plane=walk")
+    pc = h.j("/plane")
+    assert len(pc["tunnel"]) == 5, pc
+    pick = pc["tunnel"][2]
+    h.get("/act?plane=pick&c=%d" % pick[0])
+    pc = h.j("/plane")
+    assert pc["tunnel"] == [] and pc["cards"][0]["name"] == pick[1], pc
+    h.get("/act?plane=new")
+    assert h.j("/plane")["status"] == "New planar deck"
+    for _ in range(300):                # lots of rolls and walks: nothing breaks
+        h.get("/act?plane=roll")
+        h.get("/act?plane=walk")
+        h.get("/act?plane=bottom")
+
+
+@test
+def one_player_never_out(h):
+    h.act("newgame=1&np=1&life=20")
+    h.act("p=0&d=-20")
+    s = h.state()
+    assert s["players"][0]["life"] == 0 and not s["players"][0]["out"]
+    h.act("p=0&out=1")
+    assert not h.state()["players"][0]["out"]
+
+
+@test
+def json_is_valid_everywhere(h):
+    h.act("p=0&name=" + urllib.parse.quote('Q"uo\\te<b>'))
+    for path in ["/state", "/chart", "/lists", "/plane", "/settings"]:
+        json.loads(h.get(path)[1])
+    assert h.state()["players"][0]["name"] == 'Q"uo\\te<b>'
+
+
+def main():
+    failed = 0
+    for t in tests:
+        h = Host()
+        try:
+            t(h)
+            h.close()
+            print("ok   ", t.__name__)
+        except Exception as e:  # noqa: BLE001
+            failed += 1
+            print("FAIL ", t.__name__, repr(e))
+            try:
+                h.close()
+            except Exception:  # noqa: BLE001
+                pass
+    print("%d of %d passed" % (len(tests) - failed, len(tests)))
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

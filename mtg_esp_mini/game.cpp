@@ -1,0 +1,1164 @@
+/* MTG-ESP Mini: game rules. Ported from MTG-ESP (knobby/src: game.c,
+   timer.c, stats.c, rename.c, damage_log.c, planechase.c) without the
+   screen code. Comments say where the behaviour comes from when it is
+   not obvious. */
+#include "game.h"
+#include "planes.h"
+#include <string.h>
+#include <strings.h>
+#include <stdio.h>
+
+#define SETTINGS_MAGIC 0x4D53u   /* "SM" */
+#define SETTINGS_VERSION 1
+#define GAME_MAGIC 0x4D47u       /* "GM" */
+#define GAME_VERSION 1
+
+settings_t cfg;
+game_t gs;
+volatile bool game_dirty = false, settings_dirty = false;
+const int game_clock_minutes[CLOCK_CHOICES] = {0, 10, 15, 20, 25, 30, 45};
+
+static void changed(void) { game_dirty = true; }
+static void settings_changed(void) { settings_dirty = true; }
+
+/* ---------- colour tables (game.c / types.h) ---------- */
+static const uint32_t seat_colors[MAX_PLAYERS] = {     /* vivid shade */
+    0x66FFD9, 0x9C4DFF, 0x4FC3F7, 0xFFEA61, 0xFF5252, 0xFFB74D, 0x4DD0E1, 0xEA80FC,
+};
+static const uint32_t builtin_colors[BUILTIN_COLORS] = {   /* vivid shade */
+    0x66FFD9, 0x9C4DFF, 0x4FC3F7, 0xFFEA61, 0xFF5252, 0xFFB74D, 0x4DD0E1, 0xEA80FC,
+    0xAED581, 0x7986CB, 0xF06292, 0xFFFFFF, 0x4DB6AC, 0xFFD54F, 0xA1887F, 0x90A4AE,
+    0x4CAF50, 0x505050,
+};
+static const char *const builtin_names[BUILTIN_COLORS] = {
+    "Green", "Purple", "Blue", "Yellow", "Red", "Orange", "Cyan", "Pink",
+    "Lime", "Indigo", "Rose", "White", "Teal", "Amber", "Brown", "Gray", "Sage", "Black",
+};
+static const uint32_t life_tier_colors[4] = {0xFF0000, 0xFFFF00, 0x66FFD9, 0xAA00FF};
+/* colour maker shades: saturation, value (same as the phone page) */
+static const int shade_sv[3][2] = {{90, 95}, {45, 100}, {100, 60}};
+
+static int clamp_life(int v) { return v < LIFE_MIN ? LIFE_MIN : v > LIFE_MAX ? LIFE_MAX : v; }
+
+static int clamp_counter(int type, int v)
+{
+    if (v < 0) v = 0;
+    if (v > 9999) v = 9999;
+    if (type >= COUNTER_ENERGY && v > 255) v = 255;
+    if (type == COUNTER_BLESSING && v > 1) v = 1;
+    return v;
+}
+
+int game_players(void)
+{
+    int n = cfg.num_players;
+    return n < 1 ? 1 : n > MAX_PLAYERS ? MAX_PLAYERS : n;
+}
+
+static bool valid_seat(int p) { return p >= 0 && p < game_players(); }
+
+/* ---------- start-up ---------- */
+static void reset_names(void)
+{
+    for (int i = 0; i < MAX_PLAYERS; i++) {
+        snprintf(gs.names[i], NAME_LEN, "P%d", i + 1);
+        gs.color_index[i] = (int8_t)i;
+        gs.color_override[i] = 0;
+        gs.color_life[i] = 0;
+        gs.team[i] = 0;
+        gs.partner[i] = 0;
+    }
+}
+
+static void timer_reset_state(void);
+void planes_new_deck(void);
+
+/* knob_life_reset + turn_timer_reset: names, colours, teams and
+   partners stay; everything else starts over. */
+static void game_reset(void)
+{
+    int i, life = cfg.start_life;
+    memset(gs.counters, 0, sizeof(gs.counters));
+    memset(gs.cmd, 0, sizeof(gs.cmd));
+    memset(gs.cmd_partner, 0, sizeof(gs.cmd_partner));
+    memset(gs.out, 0, sizeof(gs.out));
+    memset(gs.out_manual, 0, sizeof(gs.out_manual));
+    memset(gs.elim, 0, sizeof(gs.elim));
+    memset(gs.result, 0, sizeof(gs.result));
+    memset(gs.result_auto, 0, sizeof(gs.result_auto));
+    memset(gs.result_name, 0, sizeof(gs.result_name));
+    for (i = 0; i < MAX_PLAYERS; i++) gs.life[i] = (int16_t)life;
+    gs.monarch = gs.initiative = -1;
+    gs.day_night = 0;
+    gs.log_count = gs.log_head = 0;
+    timer_reset_state();
+}
+
+void game_defaults(void)
+{
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.magic = SETTINGS_MAGIC;
+    cfg.version = SETTINGS_VERSION;
+    cfg.num_players = 4;
+    cfg.start_life = 40;
+    cfg.auto_eliminate = 1;
+    for (int i = 0; i < SAVED_NAMES; i++) cfg.saved_name_colors[i] = -1;
+    memset(&gs, 0, sizeof(gs));
+    gs.magic = GAME_MAGIC;
+    gs.version = GAME_VERSION;
+    reset_names();
+    game_reset();
+    gs.deck_n = 0;
+    gs.in_play[0] = gs.in_play[1] = -1;
+}
+
+bool game_settings_load(const void *buf, uint32_t len)
+{
+    const settings_t *in = (const settings_t *)buf;
+    if (len != sizeof(settings_t) || in->magic != SETTINGS_MAGIC || in->version != SETTINGS_VERSION) return false;
+    memcpy(&cfg, in, sizeof(cfg));
+    if (cfg.num_players < 1 || cfg.num_players > MAX_PLAYERS) cfg.num_players = 4;
+    if (cfg.clock_choice >= CLOCK_CHOICES) cfg.clock_choice = 0;
+    if (cfg.created_count > CREATED_COLOR_MAX) cfg.created_count = 0;
+    if (cfg.stats_count > STATS_MAX) cfg.stats_count = 0;
+    for (int i = 0; i < SAVED_NAMES; i++) cfg.saved_names[i][NAME_LEN - 1] = '\0';
+    for (int i = 0; i < STATS_MAX; i++) cfg.stats[i].name[NAME_LEN - 1] = '\0';
+    return true;
+}
+
+/* Saved images hold ages, not times: plat_ms() starts over at each boot.
+   An image written by game_save_image has its clock fields as:
+   game_ms_base = game clock, turn_started = this turn's length so far,
+   log[].ts = age of the entry. */
+void game_save_image(game_t *out)
+{
+    uint32_t now = plat_ms();
+    memcpy(out, &gs, sizeof(gs));
+    out->game_ms_base = game_ms();
+    out->turn_started = this_turn_ms();
+    out->game_started = 0;
+    out->round_game_ms = gs.round_game_ms;
+    for (int i = 0; i < LOG_MAX; i++) out->log[i].ts = now - gs.log[i].ts;
+}
+
+bool game_load(const void *buf, uint32_t len)
+{
+    const game_t *in = (const game_t *)buf;
+    uint32_t now = plat_ms(), this_ms;
+    int i;
+    if (len != sizeof(game_t) || in->magic != GAME_MAGIC || in->version != GAME_VERSION) return false;
+    memcpy(&gs, in, sizeof(gs));
+    for (i = 0; i < MAX_PLAYERS; i++) gs.names[i][NAME_LEN - 1] = gs.result_name[i][NAME_LEN - 1] = '\0';
+    gs.plane_status[sizeof(gs.plane_status) - 1] = '\0';
+    if (gs.log_count < 0 || gs.log_count > LOG_MAX || gs.log_head < 0 || gs.log_head >= LOG_MAX)
+        gs.log_count = gs.log_head = 0;
+    if (gs.deck_n < 0 || gs.deck_n > PLANE_CARD_COUNT) { gs.deck_n = 0; gs.in_play[0] = gs.in_play[1] = -1; }
+    if (gs.tunnel_n < 0 || gs.tunnel_n > 5) gs.tunnel_n = 0;
+    for (i = 0; i < LOG_MAX; i++) gs.log[i].ts = now - gs.log[i].ts;
+    /* turn_timer_restore: the clocks pick up where they stopped */
+    this_ms = gs.turn_started;
+    gs.pass_undo_n = 0;
+    if (gs.turn <= 0) {
+        timer_reset_state();
+    } else {
+        gs.game_started = now;
+        gs.turn_started = now - this_ms;
+        if (gs.paused) gs.paused_this_ms = this_ms;
+        gs.timer_on = 1;
+    }
+    return true;
+}
+
+/* ---------- life log (damage_log.c) ---------- */
+static void log_add(int player, int delta, int type, int source)
+{
+    log_entry_t *e;
+    if (delta == 0) return;
+    e = &gs.log[gs.log_head];
+    e->ts = plat_ms();
+    e->player = (int8_t)player;
+    e->source = (int8_t)source;
+    e->type = (uint8_t)type;
+    e->delta = (int16_t)delta;
+    gs.log_head = (int16_t)((gs.log_head + 1) % LOG_MAX);
+    if (gs.log_count < LOG_MAX) gs.log_count++;
+}
+
+static log_entry_t *log_at(int idx)   /* 0 = newest */
+{
+    if (idx < 0 || idx >= gs.log_count) return NULL;
+    return &gs.log[(gs.log_head - 1 - idx + LOG_MAX) % LOG_MAX];
+}
+
+static void log_remove(int idx)
+{
+    for (int i = idx; i > 0; i--) *log_at(i) = *log_at(i - 1);
+    gs.log_head = (int16_t)((gs.log_head - 1 + LOG_MAX) % LOG_MAX);
+    gs.log_count--;
+}
+
+static void log_remove_last_for(int player, int type)
+{
+    for (int i = 0; i < gs.log_count; i++) {
+        log_entry_t *e = log_at(i);
+        if (e->player == player && e->type == type) { log_remove(i); return; }
+    }
+}
+
+/* ---------- elimination (game.c) ---------- */
+static void check_out(int p)
+{
+    bool now_out = false;
+    if (p < 0 || p >= MAX_PLAYERS) return;
+    if (cfg.auto_eliminate && game_players() > 1) {
+        if (gs.life[p] <= 0) now_out = true;
+        for (int s = 0; s < MAX_PLAYERS && !now_out; s++)
+            if (s != p && (gs.cmd[s][p] >= 21 || (gs.partner[s] && gs.cmd_partner[s][p] >= 21))) now_out = true;
+        if (gs.counters[p][COUNTER_POISON] >= 10) now_out = true;
+    }
+    if (gs.out_manual[p]) now_out = true;
+    gs.out[p] = now_out;
+    if (!now_out) gs.elim[p].valid = 0;
+}
+
+static void set_elim_action(int p, int type, int source, int delta)
+{
+    gs.elim[p].valid = 1;
+    gs.elim[p].type = (uint8_t)type;
+    gs.elim[p].source = (int8_t)source;
+    gs.elim[p].delta = (int16_t)delta;
+}
+
+static void undo_life_entry(int p, int delta)
+{
+    gs.life[p] = (int16_t)clamp_life(gs.life[p] - delta);
+    check_out(p);
+}
+
+static void undo_cmd_entry(int source, int target, int delta)
+{
+    int16_t *cell;
+    if (source >= MAX_PLAYERS && source < 2 * MAX_PLAYERS) cell = &gs.cmd_partner[source - MAX_PLAYERS][target];
+    else if (source >= 0 && source < MAX_PLAYERS) cell = &gs.cmd[source][target];
+    else return;
+    *cell = (int16_t)(*cell + delta);
+    if (*cell < 0) *cell = 0;
+    check_out(target);
+}
+
+static void undo_counter_entry(int p, int type, int delta)
+{
+    if (type < 0 || type >= COUNTER_COUNT) return;
+    gs.counters[p][type] = (int16_t)clamp_counter(type, gs.counters[p][type] - delta);
+    check_out(p);
+}
+
+static void undo_entry(int idx)
+{
+    log_entry_t e = *log_at(idx);
+    if (e.type == EVT_LIFE) {
+        undo_life_entry(e.player, e.delta);
+    } else if (e.type == EVT_CMD) {
+        undo_life_entry(e.player, e.delta);
+        undo_cmd_entry(e.source, e.player, e.delta);
+    } else {
+        undo_counter_entry(e.player, e.source, e.delta);
+    }
+    log_remove(idx);
+}
+
+/* "Bring back" right after the change that knocked a seat out undoes
+   that change (undo_elimination_action). */
+static void undo_elim_action(int p)
+{
+    elim_action_t a = gs.elim[p];
+    gs.elim[p].valid = 0;
+    if (a.type == EVT_LIFE) {
+        undo_life_entry(p, a.delta);
+    } else if (a.type == EVT_CMD) {
+        undo_life_entry(p, a.delta);
+        undo_cmd_entry(a.source, p, a.delta);
+    } else {
+        undo_counter_entry(p, a.source, a.delta);
+    }
+    log_remove_last_for(p, a.type);
+}
+
+void knock_out(int p)
+{
+    if (!valid_seat(p) || gs.out[p] || game_players() <= 1) return;
+    gs.out[p] = 1;
+    gs.out_manual[p] = 1;
+    gs.elim[p].valid = 0;
+    changed();
+}
+
+static void uneliminate(int p)
+{
+    if (!gs.out[p]) return;
+    gs.out[p] = 0;
+    gs.out_manual[p] = 0;
+    gs.elim[p].valid = 0;
+    /* pull each lethal condition back below its limit, or the seat
+       would go straight out again */
+    if (cfg.auto_eliminate && game_players() > 1) {
+        if (gs.life[p] < 1) gs.life[p] = 1;
+        if (gs.counters[p][COUNTER_POISON] > 9) gs.counters[p][COUNTER_POISON] = 9;
+        for (int s = 0; s < MAX_PLAYERS; s++) {
+            if (gs.cmd[s][p] > 20) gs.cmd[s][p] = 20;
+            if (gs.cmd_partner[s][p] > 20) gs.cmd_partner[s][p] = 20;
+        }
+    }
+}
+
+void bring_back(int p)
+{
+    if (!valid_seat(p)) return;
+    if (gs.elim[p].valid) undo_elim_action(p);
+    else uneliminate(p);
+    changed();
+}
+
+/* ---------- life, commander damage, counters ---------- */
+static void apply_life(int p, int delta)
+{
+    if (p < 0 || p >= MAX_PLAYERS || gs.out[p] || delta == 0) return;
+    log_add(p, delta, EVT_LIFE, -1);
+    gs.life[p] = (int16_t)clamp_life(gs.life[p] + delta);
+    if (gs.life[p] <= 0) set_elim_action(p, EVT_LIFE, -1, delta);
+    check_out(p);
+}
+
+void life_change(int p, int delta)
+{
+    if (!valid_seat(p)) return;
+    apply_life(p, delta);
+    changed();
+}
+
+void group_change(int mode, int me, int delta)
+{
+    int my_team = valid_seat(me) ? gs.team[me] : 0;
+    for (int i = 0; i < game_players(); i++) {
+        if (i == me && mode != 2) continue;
+        if (mode == 0 && i != me && my_team != 0 && gs.team[i] == my_team) continue;
+        apply_life(i, delta);
+    }
+    changed();
+}
+
+void cmd_damage(int source, int target, bool partner, int delta)
+{
+    int16_t *cell;
+    int log_source;
+    if (!valid_seat(source) || !valid_seat(target)) return;
+    if (source == target || delta == 0 || gs.out[target]) return;
+    if (partner && !gs.partner[source]) return;
+    cell = partner ? &gs.cmd_partner[source][target] : &gs.cmd[source][target];
+    if (*cell + delta < 0) delta = -*cell;
+    if (delta == 0) return;
+    *cell = (int16_t)(*cell + delta);
+    log_source = partner ? source + MAX_PLAYERS : source;
+    log_add(target, -delta, EVT_CMD, log_source);
+    gs.life[target] = (int16_t)clamp_life(gs.life[target] - delta);
+    if (*cell >= 21 || gs.life[target] <= 0) set_elim_action(target, EVT_CMD, log_source, -delta);
+    if (delta > 0) {                     /* combat damage takes the monarch / initiative */
+        if (gs.monarch == target) gs.monarch = (int8_t)source;
+        if (gs.initiative == target) gs.initiative = (int8_t)source;
+    }
+    check_out(target);
+    changed();
+}
+
+void counter_change(int p, int type, int delta)
+{
+    int old, now;
+    if (!valid_seat(p) || type < 0 || type >= COUNTER_COUNT || gs.out[p]) return;
+    old = gs.counters[p][type];
+    now = clamp_counter(type, old + delta);
+    if (now == old) return;
+    gs.counters[p][type] = (int16_t)now;
+    log_add(p, now - old, EVT_COUNTER, type);
+    if (type == COUNTER_POISON) {
+        if (old < 10 && now >= 10) set_elim_action(p, EVT_COUNTER, type, now - old);
+        check_out(p);
+    }
+    changed();
+}
+
+/* Undo the newest life change: every life / commander entry made at
+   the same moment (a group change), as damage_log_undo_newest_life. */
+bool undo_last_life(void)
+{
+    log_entry_t *e = log_at(0);
+    uint32_t ts;
+    int n = 0;
+    if (e == NULL || e->type == EVT_COUNTER) return false;
+    ts = e->ts;
+    while ((e = log_at(0)) != NULL && e->type != EVT_COUNTER) {
+        uint32_t d = e->ts > ts ? e->ts - ts : ts - e->ts;
+        if (d > 50) break;
+        undo_entry(0);
+        n++;
+    }
+    if (n) changed();
+    return n > 0;
+}
+
+void set_partner(int p, bool on)
+{
+    if (!valid_seat(p) || (gs.partner[p] != 0) == on) return;
+    gs.partner[p] = on;
+    if (!on) for (int t = 0; t < MAX_PLAYERS; t++) gs.cmd_partner[p][t] = 0;
+    for (int t = 0; t < MAX_PLAYERS; t++) check_out(t);
+    changed();
+}
+
+void set_monarch(int p) { gs.monarch = (int8_t)(valid_seat(p) ? p : -1); changed(); }
+void set_initiative(int p) { gs.initiative = (int8_t)(valid_seat(p) ? p : -1); changed(); }
+void set_day_night(int v) { gs.day_night = (int8_t)(v >= 0 && v <= 2 ? v : 0); changed(); }
+
+void set_team(int p, int team)
+{
+    if (!valid_seat(p)) return;
+    gs.team[p] = (uint8_t)(team < 0 || team > TEAM_COUNT ? 0 : team);
+    changed();
+}
+
+/* ---------- results and stats (stats.c) ---------- */
+static user_stat_t *stat_find(const char *name, bool create)
+{
+    int i, victim = -1, best = 0x7FFFFFFF;
+    for (i = 0; i < cfg.stats_count; i++)
+        if (strcasecmp(cfg.stats[i].name, name) == 0) return &cfg.stats[i];
+    if (!create) return NULL;
+    if (cfg.stats_count < STATS_MAX) {
+        victim = cfg.stats_count++;
+    } else {                             /* full: reuse the one with the fewest games */
+        for (i = 0; i < cfg.stats_count; i++) {
+            int g = cfg.stats[i].wins + cfg.stats[i].eliminated + cfg.stats[i].scooped;
+            if (g < best) { best = g; victim = i; }
+        }
+    }
+    memset(&cfg.stats[victim], 0, sizeof(user_stat_t));
+    strncpy(cfg.stats[victim].name, name, NAME_LEN - 1);
+    return &cfg.stats[victim];
+}
+
+static void stat_adjust(const char *name, int result, int delta)
+{
+    user_stat_t *s;
+    uint16_t *f;
+    if (result == RESULT_NONE || name[0] == '\0') return;
+    s = stat_find(name, delta > 0);
+    if (s == NULL) return;
+    f = result == RESULT_WON ? &s->wins : result == RESULT_SCOOPED ? &s->scooped : &s->eliminated;
+    if (delta < 0 && *f == 0) return;
+    *f = (uint16_t)(*f + delta);
+    settings_changed();
+}
+
+static bool teammates(int a, int b) { return a != b && gs.team[a] != 0 && gs.team[a] == gs.team[b]; }
+
+static void seat_result(int seat, int result, bool automatic)
+{
+    if (gs.result[seat] != RESULT_NONE) stat_adjust(gs.result_name[seat], gs.result[seat], -1);
+    gs.result[seat] = (uint8_t)result;
+    gs.result_auto[seat] = automatic && result != RESULT_NONE;
+    if (result != RESULT_NONE) {
+        memcpy(gs.result_name[seat], gs.names[seat], NAME_LEN);
+        stat_adjust(gs.result_name[seat], result, +1);
+    } else {
+        gs.result_name[seat][0] = '\0';
+    }
+}
+
+void set_result(int seat, int result)
+{
+    int i, n = game_players();
+    bool was_win;
+    if (!valid_seat(seat) || result < RESULT_NONE || result > RESULT_WON) return;
+    was_win = gs.result[seat] == RESULT_WON;
+    if (result == RESULT_WON)            /* one winning side */
+        for (i = 0; i < n; i++)
+            if (i != seat && gs.result[i] == RESULT_WON && !gs.result_auto[i] && !teammates(i, seat)) {
+                seat_result(i, RESULT_NONE, false);
+                was_win = true;
+            }
+    if (was_win || result == RESULT_WON) /* the old win's automatic losses are redone */
+        for (i = 0; i < n; i++) if (gs.result_auto[i]) seat_result(i, RESULT_NONE, false);
+    seat_result(seat, result, false);
+    if (result == RESULT_WON)
+        for (i = 0; i < n; i++) {
+            if (i == seat) continue;
+            if (teammates(i, seat)) { if (gs.result[i] != RESULT_WON) seat_result(i, RESULT_WON, true); }
+            else if (gs.result[i] == RESULT_NONE) seat_result(i, RESULT_ELIMINATED, true);
+        }
+    if (result == RESULT_ELIMINATED || result == RESULT_SCOOPED) knock_out(seat);
+    else if (result == RESULT_NONE && gs.out_manual[seat]) uneliminate(seat);
+    changed();
+}
+
+const user_stat_t *stats_sorted(int i)
+{
+    static int order[STATS_MAX];
+    int a, b, n = cfg.stats_count;
+    if (i < 0 || i >= n) return NULL;
+    for (a = 0; a < n; a++) order[a] = a;
+    for (a = 1; a < n; a++) {            /* most wins first, then most games */
+        int k = order[a];
+        for (b = a - 1; b >= 0; b--) {
+            const user_stat_t *x = &cfg.stats[order[b]], *y = &cfg.stats[k];
+            int gx = x->wins + x->eliminated + x->scooped, gy = y->wins + y->eliminated + y->scooped;
+            if (x->wins > y->wins || (x->wins == y->wins && gx >= gy)) break;
+            order[b + 1] = order[b];
+        }
+        order[b + 1] = k;
+    }
+    return &cfg.stats[order[i]];
+}
+
+/* ---------- names (rename.c): saved names remember a colour ---------- */
+static bool is_default_name(const char *n)
+{
+    return n[0] == 'P' && n[1] >= '1' && n[1] <= '9' && n[2] == '\0';
+}
+
+static int saved_count(void)
+{
+    int n = 0;
+    while (n < SAVED_NAMES && cfg.saved_names[n][0]) n++;
+    return n;
+}
+
+/* the colour worth remembering on a name: a palette pick only */
+static int current_palette_color(int p)
+{
+    if (!gs.color_override[p] || gs.color_life[p]) return -1;
+    return gs.color_index[p];
+}
+
+/* move (or add) a name to the front; returns its saved colour */
+static int use_name(const char *name, int new_color)
+{
+    int i, found = -1, count = saved_count(), color;
+    for (i = 0; i < count; i++) if (strcmp(cfg.saved_names[i], name) == 0) { found = i; break; }
+    if (found > 0) {
+        char tmp[NAME_LEN];
+        int8_t c = cfg.saved_name_colors[found];
+        memcpy(tmp, cfg.saved_names[found], NAME_LEN);
+        memmove(&cfg.saved_names[1], &cfg.saved_names[0], (size_t)found * NAME_LEN);
+        memmove(&cfg.saved_name_colors[1], &cfg.saved_name_colors[0], (size_t)found);
+        memcpy(cfg.saved_names[0], tmp, NAME_LEN);
+        cfg.saved_name_colors[0] = c;
+    } else if (found < 0) {
+        int shift = count < SAVED_NAMES ? count : SAVED_NAMES - 1;
+        memmove(&cfg.saved_names[1], &cfg.saved_names[0], (size_t)shift * NAME_LEN);
+        memmove(&cfg.saved_name_colors[1], &cfg.saved_name_colors[0], (size_t)shift);
+        snprintf(cfg.saved_names[0], NAME_LEN, "%s", name);
+        cfg.saved_name_colors[0] = (int8_t)new_color;
+    }
+    color = cfg.saved_name_colors[0];
+    if (color < 0 && new_color >= 0) { cfg.saved_name_colors[0] = (int8_t)new_color; color = new_color; }
+    settings_changed();
+    return color;
+}
+
+static void name_remember_color(const char *name, int color)
+{
+    if (is_default_name(name)) return;
+    for (int i = 0; i < saved_count(); i++)
+        if (strcmp(cfg.saved_names[i], name) == 0) {
+            if (cfg.saved_name_colors[i] != color) { cfg.saved_name_colors[i] = (int8_t)color; settings_changed(); }
+            return;
+        }
+}
+
+void rename_seat(int p, const char *name)
+{
+    char nm[NAME_LEN];
+    if (!valid_seat(p) || name == NULL || name[0] == '\0') return;
+    snprintf(nm, sizeof(nm), "%s", name);
+    memcpy(gs.names[p], nm, NAME_LEN);
+    if (!is_default_name(nm)) {
+        int saved = use_name(nm, current_palette_color(p));
+        if (saved >= 0 && saved < palette_count()) {
+            gs.color_override[p] = 1;
+            gs.color_life[p] = 0;
+            gs.color_index[p] = (int8_t)saved;
+        }
+    }
+    changed();
+}
+
+/* Randomize seats: each player (name, colour, team, partner) moves to a
+   new seat; life and counters stay with the seat (rr_shuffle_seats). */
+void shuffle_seats(void)
+{
+    int n = game_players(), i, order[MAX_PLAYERS];
+    static game_t old;                   /* too big for the stack */
+    for (i = 0; i < n; i++) order[i] = i;
+    for (i = n - 1; i > 0; i--) {
+        int j = (int)(plat_random() % (uint32_t)(i + 1)), t = order[i];
+        order[i] = order[j]; order[j] = t;
+    }
+    memcpy(&old, &gs, sizeof(gs));
+    for (i = 0; i < n; i++) {
+        int from = order[i];
+        memcpy(gs.names[i], old.names[from], NAME_LEN);
+        gs.team[i] = old.team[from];
+        gs.partner[i] = old.partner[from];
+        gs.color_index[i] = old.color_index[from];
+        gs.color_override[i] = old.color_override[from];
+        gs.color_life[i] = old.color_life[from];
+    }
+    changed();
+}
+
+/* ---------- colours ---------- */
+static uint32_t hsv_to_rgb(int hue, int sat, int val)   /* color_hsv_to_rgb */
+{
+    int h = ((hue % 360) + 360) % 360, s = sat, v = val, r, g, b;
+    int region = h / 60, rem = (h % 60) * 255 / 60, vv = v * 255 / 100;
+    int p = vv * (100 - s) / 100, q = vv * (100 - (s * rem) / 255) / 100,
+        t = vv * (100 - (s * (255 - rem)) / 255) / 100;
+    switch (region) {
+    case 0: r = vv; g = t; b = p; break;
+    case 1: r = q; g = vv; b = p; break;
+    case 2: r = p; g = vv; b = t; break;
+    case 3: r = p; g = q; b = vv; break;
+    case 4: r = t; g = p; b = vv; break;
+    default: r = vv; g = p; b = q; break;
+    }
+    return ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+}
+
+static uint32_t lighten(uint32_t rgb)    /* made colours: the vivid shade */
+{
+    uint32_t r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
+    r += (255 - r) * 3 / 10; g += (255 - g) * 3 / 10; b += (255 - b) * 3 / 10;
+    return (r << 16) | (g << 8) | b;
+}
+
+int palette_count(void) { return BUILTIN_COLORS + cfg.created_count; }
+bool palette_is_created(int i) { return i >= BUILTIN_COLORS && i < palette_count(); }
+
+uint32_t palette_color(int i)
+{
+    if (palette_is_created(i)) return lighten(cfg.created_colors[i - BUILTIN_COLORS]);
+    if (i < 0 || i >= BUILTIN_COLORS) i = 0;
+    return builtin_colors[i];
+}
+
+const char *palette_name(int i)
+{
+    static char made[16];
+    if (palette_is_created(i)) { snprintf(made, sizeof(made), "My color %d", i - BUILTIN_COLORS + 1); return made; }
+    if (i < 0 || i >= BUILTIN_COLORS) i = 0;
+    return builtin_names[i];
+}
+
+static uint32_t life_tier_color(int life)
+{
+    int max = cfg.start_life;
+    if (life > max) return life_tier_colors[3];
+    if (life >= max * 3 / 4) return life_tier_colors[2];
+    if (life >= max / 4) return life_tier_colors[1];
+    return life_tier_colors[0];
+}
+
+uint32_t seat_color(int p)
+{
+    if (p < 0 || p >= MAX_PLAYERS) return 0x303030;
+    if (gs.color_override[p]) return gs.color_life[p] ? life_tier_color(gs.life[p]) : palette_color(gs.color_index[p]);
+    int ci = gs.color_index[p];
+    return seat_colors[ci >= 0 && ci < MAX_PLAYERS ? ci : p];
+}
+
+uint32_t text_color_for(uint32_t bg)
+{
+    int lum = (int)((bg >> 16) & 0xFF) * 299 + (int)((bg >> 8) & 0xFF) * 587 + (int)(bg & 0xFF) * 114;
+    return lum > 128000 ? 0x000000 : 0xFFFFFF;
+}
+
+void set_seat_color(int p, int c)
+{
+    if (!valid_seat(p)) return;
+    if (c == -2) {
+        gs.color_override[p] = 1;
+        gs.color_life[p] = 1;
+    } else if (c < 0) {
+        gs.color_override[p] = 0;
+        gs.color_life[p] = 0;
+        name_remember_color(gs.names[p], -1);
+    } else if (c < palette_count()) {
+        gs.color_override[p] = 1;
+        gs.color_life[p] = 0;
+        gs.color_index[p] = (int8_t)c;
+        name_remember_color(gs.names[p], c);
+    }
+    changed();
+}
+
+int create_color(int p, int hue, int shade)
+{
+    int i, idx = -1;
+    uint32_t rgb;
+    if (shade < 0 || shade > 2) shade = 0;
+    rgb = hsv_to_rgb(((hue % 360) + 360) % 360, shade_sv[shade][0], shade_sv[shade][1]);
+    for (i = 0; i < cfg.created_count; i++) if (cfg.created_colors[i] == rgb) idx = BUILTIN_COLORS + i;
+    if (idx < 0) {
+        if (cfg.created_count >= CREATED_COLOR_MAX) return -1;
+        cfg.created_colors[cfg.created_count] = rgb;
+        idx = BUILTIN_COLORS + cfg.created_count++;
+        settings_changed();
+    }
+    if (valid_seat(p)) set_seat_color(p, idx);
+    return idx;
+}
+
+static int remap(int ref, int deleted) { return ref == deleted ? -1 : ref > deleted ? ref - 1 : ref; }
+
+bool delete_color(int index)
+{
+    int i, k = index - BUILTIN_COLORS;
+    if (k < 0 || k >= cfg.created_count) return false;
+    for (i = k; i < cfg.created_count - 1; i++) cfg.created_colors[i] = cfg.created_colors[i + 1];
+    cfg.created_count--;
+    for (i = 0; i < SAVED_NAMES; i++)
+        if (cfg.saved_name_colors[i] >= 0) cfg.saved_name_colors[i] = (int8_t)remap(cfg.saved_name_colors[i], index);
+    for (i = 0; i < MAX_PLAYERS; i++) {
+        int ref = remap(gs.color_index[i], index);
+        if (ref < 0) {
+            gs.color_index[i] = (int8_t)i;           /* back to the seat colour */
+            if (!gs.color_life[i]) gs.color_override[i] = 0;
+        } else {
+            gs.color_index[i] = (int8_t)ref;
+        }
+    }
+    settings_changed();
+    changed();
+    return true;
+}
+
+/* ---------- turn timer and Turn Tracker (timer.c) ---------- */
+static void timer_reset_state(void)
+{
+    gs.turn = 0;
+    gs.active = -1;
+    gs.round_start = -1;
+    gs.timer_on = 0;
+    gs.paused = 0;
+    gs.game_ms_base = gs.game_started = gs.turn_started = 0;
+    gs.paused_this_ms = gs.round_game_ms = 0;
+    memset(gs.player_ms, 0, sizeof(gs.player_ms));
+    gs.pass_undo_n = 0;
+}
+
+uint32_t game_ms(void)
+{
+    uint32_t t = gs.game_ms_base;
+    if (gs.timer_on && !gs.paused) t += plat_ms() - gs.game_started;
+    return t;
+}
+
+uint32_t this_turn_ms(void)
+{
+    if (gs.turn <= 0) return 0;
+    if (gs.paused) return gs.paused_this_ms;
+    if (!gs.timer_on) return 0;
+    return plat_ms() - gs.turn_started;
+}
+
+uint32_t round_ms(void)
+{
+    uint32_t g = game_ms();
+    if (gs.turn <= 0) return 0;
+    return g > gs.round_game_ms ? g - gs.round_game_ms : 0;
+}
+
+uint32_t player_total_ms(int p)
+{
+    if (p < 0 || p >= MAX_PLAYERS) return 0;
+    return gs.player_ms[p] + (p == gs.active ? this_turn_ms() : 0);
+}
+
+static void timer_start_fresh(void)
+{
+    gs.paused = 0;
+    gs.pass_undo_n = 0;
+    gs.turn = 1;
+    gs.game_ms_base = 0;
+    gs.round_game_ms = 0;
+    gs.game_started = gs.turn_started = plat_ms();
+    gs.timer_on = 1;
+}
+
+static int next_living_seat(int from)
+{
+    int n = game_players();
+    for (int k = 1; k <= n; k++) {
+        int p = (from + k) % n;
+        if (!gs.out[p]) return p;
+    }
+    return from;
+}
+
+static void tracker_start(int p)
+{
+    int n = game_players();
+    if (!cfg.turn_tracker || n <= 1) { gs.active = -1; return; }
+    if (p < 0 || p >= n || gs.out[p]) p = next_living_seat(n - 1);
+    gs.active = (int8_t)p;
+    gs.round_start = (int8_t)p;
+    memset(gs.player_ms, 0, sizeof(gs.player_ms));
+    if (gs.turn <= 0) timer_start_fresh();
+}
+
+void tracker_enable(bool on)
+{
+    cfg.turn_tracker = on;
+    settings_changed();
+    if (on) tracker_start(0);
+    else gs.active = -1;
+    changed();
+}
+
+void timer_start(void)
+{
+    if (cfg.turn_tracker) tracker_start(0);
+    if (gs.turn <= 0) timer_start_fresh();
+    changed();
+}
+
+void timer_stop(void) { timer_reset_state(); changed(); }
+
+void timer_pause_toggle(void)
+{
+    if (gs.turn <= 0) return;
+    if (!gs.paused) {
+        gs.paused_this_ms = this_turn_ms();
+        gs.game_ms_base = game_ms();
+        gs.paused = 1;
+    } else {
+        uint32_t now = plat_ms();
+        gs.game_started = now;
+        gs.turn_started = now - gs.paused_this_ms;
+        gs.paused = 0;
+    }
+    changed();
+}
+
+static void pass_push(void)
+{
+    if (gs.turn <= 0) return;
+    if (gs.pass_undo_n == 8) {
+        memmove(&gs.pass_undo[0], &gs.pass_undo[1], sizeof(gs.pass_undo[0]) * 7);
+        gs.pass_undo_n--;
+    }
+    pass_undo_t *u = &gs.pass_undo[gs.pass_undo_n++];
+    u->player = gs.active;
+    u->turn = gs.turn;
+    u->this_ms = this_turn_ms();
+    u->round_ms = gs.round_game_ms;
+}
+
+static void turn_begin(void)
+{
+    gs.game_started = gs.turn_started = plat_ms();
+    if (gs.paused) gs.paused_this_ms = 0;
+    gs.timer_on = 1;
+}
+
+static bool seat_between(int a, int b, int s, int n)   /* s in (a, b] going round */
+{
+    int da = (s - a + n) % n, db = (b - a + n) % n;
+    if (db == 0) db = n;
+    return da > 0 && da <= db;
+}
+
+void pass_turn(void)
+{
+    int n = game_players();
+    bool new_round = true;
+    if (gs.turn <= 0) return;
+    pass_push();
+    if (gs.active >= 0) {
+        if (!cfg.turn_tracker || gs.active >= n) gs.active = -1;
+        else {
+            int from = gs.active, to = next_living_seat(from);
+            gs.player_ms[from] += this_turn_ms();
+            if (gs.round_start < 0 || gs.round_start >= n) gs.round_start = (int8_t)from;
+            new_round = seat_between(from, to, gs.round_start, n) || to == from;
+            gs.active = (int8_t)to;
+        }
+    }
+    gs.game_ms_base = game_ms();
+    if (new_round) { gs.turn++; gs.round_game_ms = gs.game_ms_base; }
+    turn_begin();
+    changed();
+}
+
+void next_round(void)
+{
+    int n = game_players();
+    if (gs.turn <= 0) return;
+    pass_push();
+    if (gs.active >= 0 && gs.active < n) {
+        gs.player_ms[gs.active] += this_turn_ms();
+        if (gs.round_start < 0 || gs.round_start >= n) gs.round_start = gs.active;
+        gs.active = (int8_t)(gs.out[gs.round_start] ? next_living_seat(gs.round_start) : gs.round_start);
+    }
+    gs.game_ms_base = game_ms();
+    gs.turn++;
+    gs.round_game_ms = gs.game_ms_base;
+    turn_begin();
+    changed();
+}
+
+void undo_pass(void)
+{
+    pass_undo_t *u;
+    if (gs.pass_undo_n <= 0 || gs.turn <= 1) return;
+    u = &gs.pass_undo[--gs.pass_undo_n];
+    gs.active = u->player;
+    gs.turn = u->turn;
+    gs.round_game_ms = u->round_ms;
+    if (gs.active >= 0 && gs.active < MAX_PLAYERS)
+        gs.player_ms[gs.active] = gs.player_ms[gs.active] > u->this_ms ? gs.player_ms[gs.active] - u->this_ms : 0;
+    if (gs.paused) gs.paused_this_ms = u->this_ms;
+    else gs.turn_started = plat_ms() - u->this_ms;
+    changed();
+}
+
+/* Game > Random first player: the Turn Tracker starts there. */
+int random_first_player(void)
+{
+    int i, n = 0, cand[MAX_PLAYERS];
+    for (i = 0; i < game_players(); i++) if (!gs.out[i]) cand[n++] = i;
+    if (n == 0) return -1;
+    i = cand[plat_random() % (uint32_t)n];
+    cfg.turn_tracker = 1;
+    settings_changed();
+    timer_reset_state();
+    tracker_start(i);
+    changed();
+    return i;
+}
+
+/* ---------- new game ---------- */
+void game_new(int players, int life)
+{
+    if (players < 1) players = 1;
+    if (players > MAX_PLAYERS) players = MAX_PLAYERS;
+    if (life < 1) life = 1;
+    if (life > LIFE_MAX) life = LIFE_MAX;
+    if (players != cfg.num_players || life != cfg.start_life) {
+        cfg.num_players = (uint8_t)players;
+        cfg.start_life = (int16_t)life;
+        settings_changed();
+    }
+    game_reset();
+    /* start_player_selection_animation, without the animation */
+    if (cfg.random_first && game_players() > 1) {
+        int i, n = 0, cand[MAX_PLAYERS];
+        for (i = 0; i < game_players(); i++) cand[n++] = i;
+        tracker_start(cand[plat_random() % (uint32_t)n]);
+    } else {
+        tracker_start(0);
+    }
+    changed();
+}
+
+/* ---------- planechase (planechase.c) ---------- */
+static int deck_pop(void)
+{
+    int c;
+    if (gs.deck_n <= 0) return -1;
+    c = gs.deck[0];
+    memmove(&gs.deck[0], &gs.deck[1], (size_t)(gs.deck_n - 1));
+    gs.deck_n--;
+    return c;
+}
+
+static void deck_push_bottom(int c)
+{
+    if (c < 0 || gs.deck_n >= PLANE_CARD_COUNT) return;
+    gs.deck[gs.deck_n++] = (uint8_t)c;
+}
+
+static void deck_push_top(int c)
+{
+    if (c < 0 || gs.deck_n >= PLANE_CARD_COUNT) return;
+    memmove(&gs.deck[1], &gs.deck[0], (size_t)gs.deck_n);
+    gs.deck[0] = (uint8_t)c;
+    gs.deck_n++;
+}
+
+static int deck_next_plane(void)       /* phenomena passed over go to the bottom */
+{
+    int guard = PLANE_CARD_COUNT, c;
+    while (guard-- > 0 && (c = deck_pop()) >= 0) {
+        if (!plane_cards[c].phenomenon) return c;
+        deck_push_bottom(c);
+    }
+    return -1;
+}
+
+static bool card_is(int c, const char *name) { return c >= 0 && strcmp(plane_cards[c].name, name) == 0; }
+
+void planes_new_deck(void)
+{
+    int i;
+    for (i = 0; i < PLANE_CARD_COUNT; i++) gs.deck[i] = (uint8_t)i;
+    for (i = PLANE_CARD_COUNT - 1; i > 0; i--) {
+        int j = (int)(plat_random() % (uint32_t)(i + 1));
+        uint8_t t = gs.deck[i]; gs.deck[i] = gs.deck[j]; gs.deck[j] = t;
+    }
+    gs.deck_n = PLANE_CARD_COUNT;
+    gs.in_play[0] = (int16_t)deck_next_plane();
+    gs.in_play[1] = -1;
+    gs.plane_counters = 0;
+    gs.aether = 0;
+    gs.rolls_this_turn = 0;
+    gs.tunnel_n = 0;
+    snprintf(gs.plane_status, sizeof(gs.plane_status), "New planar deck");
+}
+
+void planes_ensure(void)
+{
+    if (gs.in_play[0] < 0 && gs.deck_n == 0) planes_new_deck();
+}
+
+static int32_t turn_key(void) { return gs.turn * 16 + (gs.active + 1); }
+
+int planes_roll_cost(void)
+{
+    if (gs.turn > 0 && turn_key() != gs.rolls_turn_key) {
+        gs.rolls_turn_key = turn_key();
+        gs.rolls_this_turn = 0;          /* the turn moved on */
+    }
+    return gs.rolls_this_turn;
+}
+
+static void encounter(int c)
+{
+    gs.in_play[0] = (int16_t)c;
+    gs.in_play[1] = -1;
+    if (c < 0) return;
+    if (card_is(c, "Chaotic Aether")) gs.aether = 1;
+    if (card_is(c, "Spatial Merging")) {
+        deck_push_bottom(c);
+        gs.in_play[0] = (int16_t)deck_next_plane();
+        gs.in_play[1] = (int16_t)deck_next_plane();
+        snprintf(gs.plane_status, sizeof(gs.plane_status), "Spatial Merging: two planes at once");
+    }
+}
+
+static void planeswalk(void)
+{
+    char from[60] = "";
+    for (int k = 0; k < 2; k++)
+        if (gs.in_play[k] >= 0) {
+            if (!plane_cards[gs.in_play[k]].phenomenon) gs.aether = 0;
+            if (from[0] == '\0') snprintf(from, sizeof(from), "%s", plane_cards[gs.in_play[k]].name);
+            deck_push_bottom(gs.in_play[k]);
+            gs.in_play[k] = -1;
+        }
+    gs.plane_counters = 0;
+    gs.tunnel_n = 0;
+    snprintf(gs.plane_status, sizeof(gs.plane_status), "Planeswalked from %s", from[0] ? from : "-");
+    encounter(deck_pop());
+}
+
+static void chaos(void)
+{
+    int c = gs.in_play[0];
+    if (c < 0) return;
+    if (card_is(c, "Pools of Becoming")) {
+        int k, n = 0, got[3], pos = snprintf(gs.plane_status, sizeof(gs.plane_status), "CHAOS! Pools: ");
+        for (k = 0; k < 3 && gs.deck_n > 0; k++) got[n++] = deck_pop();
+        for (k = 0; k < n; k++) {
+            if (pos < (int)sizeof(gs.plane_status))
+                pos += snprintf(gs.plane_status + pos, sizeof(gs.plane_status) - pos, "%s%s", k ? ", " : "", plane_cards[got[k]].name);
+            deck_push_bottom(got[k]);
+        }
+        return;
+    }
+    if (card_is(c, "Stairs to Infinity") && gs.deck_n > 0) {
+        snprintf(gs.plane_status, sizeof(gs.plane_status), "CHAOS! Next planar card: %s (Bottom it, or leave it)",
+                 plane_cards[gs.deck[0]].name);
+        return;
+    }
+    snprintf(gs.plane_status, sizeof(gs.plane_status), "CHAOS!%s", gs.in_play[1] >= 0 ? " (both planes)" : "");
+}
+
+bool planes_stairs_pending(void)
+{
+    return card_is(gs.in_play[0], "Stairs to Infinity") && strncmp(gs.plane_status, "CHAOS! Next", 11) == 0;
+}
+
+/* Interplanar Tunnel: the next five planes, chosen from on the phone */
+static void tunnel_open(void)
+{
+    gs.tunnel_n = 0;
+    while (gs.tunnel_n < 5) {
+        int c = deck_next_plane();
+        if (c < 0) break;
+        gs.tunnel[gs.tunnel_n++] = (int16_t)c;
+    }
+    snprintf(gs.plane_status, sizeof(gs.plane_status), "Interplanar Tunnel: choose the next plane");
+}
+
+static void tunnel_pick(int pick)
+{
+    int k, found = 0;
+    for (k = 0; k < gs.tunnel_n; k++) if (gs.tunnel[k] == pick) found = 1;
+    if (!found) return;
+    for (k = gs.tunnel_n - 1; k > 0; k--) {     /* the rest: bottom, random order */
+        int j = (int)(plat_random() % (uint32_t)(k + 1));
+        int16_t t = gs.tunnel[k]; gs.tunnel[k] = gs.tunnel[j]; gs.tunnel[j] = t;
+    }
+    for (k = 0; k < gs.tunnel_n; k++) if (gs.tunnel[k] != pick) deck_push_bottom(gs.tunnel[k]);
+    gs.tunnel_n = 0;
+    deck_push_top(pick);
+    planeswalk();
+}
+
+void planes_op(const char *op, int arg)
+{
+    int c;
+    planes_ensure();
+    c = gs.in_play[0];
+    if (strcmp(op, "new") == 0) {
+        planes_new_deck();
+    } else if (strcmp(op, "roll") == 0) {
+        uint32_t r = plat_random() % 6;
+        int face = r == 0 ? 2 : r == 1 ? 1 : 0;     /* one planeswalk, one chaos, four blank */
+        if ((c >= 0 && plane_cards[c].phenomenon) || gs.tunnel_n) return;
+        planes_roll_cost();
+        gs.rolls_this_turn++;
+        if (face == 0 && gs.aether) face = 1;
+        if (face == 2) planeswalk();
+        else if (face == 1) chaos();
+        else snprintf(gs.plane_status, sizeof(gs.plane_status), "Blank");
+    } else if (strcmp(op, "walk") == 0) {
+        if (card_is(c, "Interplanar Tunnel")) { if (!gs.tunnel_n) tunnel_open(); }
+        else planeswalk();
+    } else if (strcmp(op, "pick") == 0) {
+        tunnel_pick(arg);
+    } else if (strcmp(op, "bottom") == 0) {
+        if (planes_stairs_pending() && gs.deck_n > 0) {
+            deck_push_bottom(deck_pop());
+            snprintf(gs.plane_status, sizeof(gs.plane_status), "Put it on the bottom");
+        }
+    } else if (strcmp(op, "ctr") == 0) {
+        gs.plane_counters++;
+    } else if (strcmp(op, "ctr0") == 0) {
+        gs.plane_counters = 0;
+    } else if (strcmp(op, "cost0") == 0) {
+        gs.rolls_this_turn = 0;
+        gs.rolls_turn_key = turn_key();
+    }
+    changed();
+}

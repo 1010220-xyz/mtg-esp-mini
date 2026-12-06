@@ -1,0 +1,109 @@
+# MTG-ESP Mini
+
+A Magic: The Gathering life counter for commander (1 to 8 players) on a
+tiny **ESP32-C3 SuperMini** board with no screen. Everyone uses their own
+phone: the board runs its own Wi-Fi hotspot and serves the same phone
+page as [MTG-ESP](https://github.com/1010220-xyz/MTG_knobby), the
+CrowPanel version.
+
+It's small and cheap enough to keep in a deck box or give away.
+
+## What you need
+
+- An ESP32-C3 SuperMini (4 MB flash, USB-C). Any board with an ESP32-C3
+  and 4 MB flash should work.
+- A USB-C cable and power: a phone charger or power bank.
+
+## First install
+
+1. Download the newest `mtg-esp-mini-vX.Y.Z-full.bin` (from Releases, or
+   from the artifact of a **Build Firmware** run under Actions).
+2. Plug the board into a computer and open <https://web.esphome.io> in
+   Chrome or Edge.
+3. Click **Connect**, pick the board's port, then **Install** and choose the
+   `-full.bin` file. It is written at 0x0 and erases anything saved.
+   If the board isn't found, hold **BOOT**, tap **RESET**, release
+   **BOOT**, and try again.
+
+## Playing
+
+1. Power the board. The blue LED flashes once every 3 seconds when it's
+   ready.
+2. On a phone, join the Wi-Fi network **MTG-Mini-XXXX**. The password is
+   **knobby1234**.
+3. The table page usually opens by itself. If it doesn't, open
+   **http://192.168.4.1**.
+
+Up to 8 phones can be on the hotspot at once. Each player can pick their
+seat on the **Me** tab. The game is saved within 2 seconds of every
+change and comes back after a power cut.
+
+### Home Wi-Fi (optional)
+
+On the page, tap **Wi-Fi** (top right) and enter your home network. After
+a restart the board joins it **and keeps its own hotspot on**. At home,
+phones can stay on the house Wi-Fi and open the address shown on that
+page, or `http://mtg-mini-xxxx.local`.
+
+### The LED and the BOOT button
+
+| LED | Meaning |
+|---|---|
+| One short flash every 3 s | Running, hotspot on |
+| Two short flashes every 3 s | Also connected to home Wi-Fi |
+| A quick blink | A phone just changed something |
+
+- **Short press on BOOT:** prints a status line on the serial log.
+- **Hold BOOT for 5 seconds** (the LED flickers): resets the Wi-Fi settings.
+  Home Wi-Fi is forgotten and the hotspot password goes back to
+  `knobby1234`, then the board restarts. The game and player list are kept.
+
+### If phones can't connect
+
+Many SuperMini boards have a weak antenna design and only transmit
+cleanly at low power, so the board starts at 8.5 dBm. If phones still
+can't join, try a lower setting (or a higher one) under
+**Wi-Fi → Transmit power**.
+
+## Updating
+
+Flash `mtg-esp-mini-vX.Y.Z-update.bin` at **0x10000** (for example with
+<https://espressif.github.io/esptool-js/>). This keeps the saved game,
+names and settings. The `-full.bin` file erases them.
+
+## Differences from MTG-ESP
+
+- No display, so no display settings. Setup shows **Device** instead
+  (hotspot, home Wi-Fi, firmware, restart).
+- No Table Sync with other boards, because the phones are the controllers.
+- Interplanar Tunnel: you choose the next plane on the phone.
+- The hotspot is always on, including while connected to home Wi-Fi.
+
+## For developers
+
+```
+mtg_esp_mini/mtg_esp_mini.ino   board code: Wi-Fi, web server, saving, LED, button
+mtg_esp_mini/game.cpp/.h        the game rules (no Arduino code)
+mtg_esp_mini/api.cpp/.h         the phone page's requests (no Arduino code)
+mtg_esp_mini/page.h             the phone page
+mtg_esp_mini/planes.c/.h        Planechase cards
+test/                           runs the game code and page on a PC
+```
+
+Tests run without a board:
+
+```
+./test/build.sh                 # builds test/mini-host from the real game code
+python3 test/test_game.py       # game rules
+python3 test/test_page.py       # phone page in headless Chrome (needs playwright)
+python3 test/serve.py           # try the page yourself at http://localhost:8080
+```
+
+To build the firmware, run **Actions → Build Firmware**. To build locally:
+`arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc mtg_esp_mini`
+(ESP32 core 3.3.13).
+
+## License
+
+GPL-3.0. This repo includes code and text from MTG-ESP / knobby (the phone
+page and the Planechase card summaries), which use the same license.

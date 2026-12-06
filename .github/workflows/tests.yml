@@ -1,0 +1,29 @@
+# Game and phone page tests on a PC (no board, no firmware build).
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the PC test program
+        run: ./test/build.sh
+      - name: Game rules
+        run: python3 test/test_game.py
+      - name: Phone page (headless Chrome)
+        run: |
+          pip install playwright
+          python3 -m playwright install --with-deps chromium
+          python3 test/test_page.py

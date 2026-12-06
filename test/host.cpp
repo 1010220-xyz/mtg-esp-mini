@@ -1,0 +1,98 @@
+/* PC test harness: the real game.cpp + api.cpp, driven over stdin.
+   Each input line is a request path with its query, for example
+   "/act?p=0&d=-3". The answer is one line "status type length",
+   then the body. Test-only paths:
+     /_tick?ms=N     move the clock forward N ms
+     /_reboot        save, wipe memory, load again (like a power cycle)
+     /_seed?v=N      seed the random numbers
+     /              the phone page */
+#include "../mtg_esp_mini/game.h"
+#include "../mtg_esp_mini/api.h"
+#include "../mtg_esp_mini/page.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <string>
+#include <iostream>
+
+static uint32_t fake_ms = 1000;
+static uint32_t rnd_state = 12345;
+
+uint32_t plat_ms(void) { return fake_ms; }
+uint32_t plat_random(void)
+{
+    rnd_state ^= rnd_state << 13; rnd_state ^= rnd_state >> 17; rnd_state ^= rnd_state << 5;
+    return rnd_state;
+}
+
+void plat_device_info(std::string &j)
+{
+    j += ",\"ver\":\"test\",\"hotspot\":\"MTG-Mini-TEST\",\"home\":\"\",\"ip\":\"\",\"mdns\":\"mtg-mini-test\"";
+}
+
+static std::string url_decode(const std::string &s)
+{
+    std::string o;
+    for (size_t i = 0; i < s.size(); i++) {
+        if (s[i] == '+') o += ' ';
+        else if (s[i] == '%' && i + 2 < s.size()) { o += (char)strtol(s.substr(i + 1, 2).c_str(), NULL, 16); i += 2; }
+        else o += s[i];
+    }
+    return o;
+}
+
+static api_args_t parse_query(const std::string &q)
+{
+    api_args_t a;
+    size_t i = 0;
+    while (i < q.size()) {
+        size_t amp = q.find('&', i);
+        if (amp == std::string::npos) amp = q.size();
+        std::string kv = q.substr(i, amp - i);
+        size_t eq = kv.find('=');
+        if (!kv.empty())
+            a.push_back(std::make_pair(url_decode(kv.substr(0, eq)), eq == std::string::npos ? "" : url_decode(kv.substr(eq + 1))));
+        i = amp + 1;
+    }
+    return a;
+}
+
+static void reply(int code, const std::string &type, const std::string &body)
+{
+    printf("%d %s %zu\n", code, type.c_str(), body.size());
+    fwrite(body.data(), 1, body.size(), stdout);
+    printf("\n");
+    fflush(stdout);
+}
+
+int main()
+{
+    std::string line;
+    game_defaults();
+    game_new(4, 40);
+    while (std::getline(std::cin, line)) {
+        size_t qm = line.find('?');
+        std::string path = line.substr(0, qm), q = qm == std::string::npos ? "" : line.substr(qm + 1);
+        api_args_t args = parse_query(q);
+        std::string body, type;
+        if (path == "/" ) { reply(200, "text/html", PAGE); continue; }
+        if (path == "/_tick") { fake_ms += (uint32_t)atol(args.empty() ? "0" : args[0].second.c_str()); reply(200, "text/plain", "ok"); continue; }
+        if (path == "/_seed") { rnd_state = (uint32_t)atol(args[0].second.c_str()); reply(200, "text/plain", "ok"); continue; }
+        if (path == "/_reboot") {
+            static game_t img;
+            static settings_t s;
+            game_save_image(&img);
+            memcpy(&s, &cfg, sizeof(s));
+            game_defaults();                       /* memory gone */
+            fake_ms = 500;                         /* clock starts over */
+            bool ok = game_settings_load(&s, sizeof(s)) && game_load(&img, sizeof(img));
+            game_dirty = settings_dirty = false;
+            reply(200, "text/plain", ok ? "ok" : "fail");
+            continue;
+        }
+        int code = api_handle(path, args, body, type);
+        if (!code) reply(404, "text/plain", "not found");
+        else reply(code, type, body);
+    }
+    return 0;
+}

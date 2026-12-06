@@ -1,0 +1,407 @@
+/* MTG-ESP Mini: a Magic: The Gathering life counter for an ESP32-C3
+   SuperMini with no screen. Players use their phones: the board runs its
+   own Wi-Fi hotspot (MTG-Mini-XXXX) and can also join home Wi-Fi.
+
+   This file is everything that touches the board: Wi-Fi, the web server,
+   saving, the LED and the BOOT button. The game is in game.cpp and the
+   phone page's requests in api.cpp. */
+#include <Arduino.h>
+#include <WiFi.h>
+#include <WebServer.h>
+#include <DNSServer.h>
+#include <ESPmDNS.h>
+#include <Preferences.h>
+#include <esp_mac.h>
+#include <esp_random.h>
+#include "game.h"
+#include "api.h"
+#include "page.h"
+#include "version.h"
+
+#define LED_PIN 8                  /* blue LED, on when the pin is low */
+#define BUTTON_PIN 9               /* BOOT button, low when pressed */
+#define DEFAULT_AP_PASS "knobby1234"
+#define SAVE_DELAY_MS 2000         /* save this long after the first change */
+
+/* ---------- platform hooks for game.cpp ---------- */
+uint32_t plat_ms(void) { return millis(); }
+uint32_t plat_random(void) { return esp_random(); }
+
+/* ---------- Wi-Fi settings (kept apart from the game) ---------- */
+typedef struct {
+  uint16_t magic, version;
+  char ssid[33];                   /* home Wi-Fi, empty = hotspot only */
+  char pass[65];
+  char ap_pass[65];                /* hotspot, 8+ characters */
+  uint8_t tx;                      /* index into tx_levels */
+} wifi_cfg_t;
+#define WIFI_MAGIC 0x5746u
+
+/* Many small C3 boards only transmit cleanly at low power (a weak
+   antenna design); 8.5 dBm reaches anywhere at a table. */
+static const wifi_power_t tx_levels[] = {WIFI_POWER_5dBm, WIFI_POWER_8_5dBm, WIFI_POWER_11dBm,
+                                         WIFI_POWER_15dBm, WIFI_POWER_19_5dBm};
+static const char *const tx_names[] = {"5", "8.5", "11", "15", "19.5"};
+#define TX_LEVELS 5
+#define TX_DEFAULT 1
+
+static wifi_cfg_t wcfg;
+static Preferences prefs;
+static WebServer server(80);
+static DNSServer dns;
+static char ap_ssid[24], host_name[24];
+
+/* home Wi-Fi joining: one attempt at a time, waiting longer after each
+   failure (hammering a router can make it stop answering) */
+static volatile bool sta_up = false;
+static volatile bool sta_failed = false;
+static volatile int sta_reason = 0;
+static int sta_fails = 0;
+static uint32_t sta_try_ms = 0;
+static bool sta_trying = false;
+
+static uint32_t dirty_since = 0;
+static uint32_t led_flash_until = 0;
+
+/* ---------- saving ---------- */
+static void wifi_defaults(void)
+{
+  memset(&wcfg, 0, sizeof(wcfg));
+  wcfg.magic = WIFI_MAGIC;
+  wcfg.version = 1;
+  strcpy(wcfg.ap_pass, DEFAULT_AP_PASS);
+  wcfg.tx = TX_DEFAULT;
+}
+
+static void wifi_save(void) { prefs.putBytes("wifi", &wcfg, sizeof(wcfg)); }
+
+static void save_now(void)
+{
+  static game_t img;               /* about 5 KB: kept off the stack */
+  if (settings_dirty) {
+    settings_dirty = false;
+    prefs.putBytes("cfg", &cfg, sizeof(cfg));
+  }
+  if (game_dirty) {
+    game_dirty = false;
+    game_save_image(&img);
+    prefs.putBytes("game", &img, sizeof(img));
+  }
+  dirty_since = 0;
+}
+
+static void load_all(void)
+{
+  static game_t img;
+  size_t n;
+  prefs.begin("mtgmini", false);
+  game_defaults();
+  wifi_defaults();
+  n = prefs.getBytesLength("wifi");
+  if (n == sizeof(wcfg)) {
+    wifi_cfg_t w;
+    prefs.getBytes("wifi", &w, sizeof(w));
+    if (w.magic == WIFI_MAGIC) {
+      memcpy(&wcfg, &w, sizeof(w));
+      wcfg.ssid[32] = wcfg.pass[64] = wcfg.ap_pass[64] = '\0';
+      if (wcfg.tx >= TX_LEVELS) wcfg.tx = TX_DEFAULT;
+      if (strlen(wcfg.ap_pass) < 8) strcpy(wcfg.ap_pass, DEFAULT_AP_PASS);
+    }
+  }
+  n = prefs.getBytesLength("cfg");
+  if (n == sizeof(settings_t)) {
+    static settings_t s;
+    prefs.getBytes("cfg", &s, sizeof(s));
+    if (!game_settings_load(&s, sizeof(s))) Serial.printf("[mini] saved settings not readable, using defaults\n");
+  }
+  n = prefs.getBytesLength("game");
+  if (n == sizeof(game_t)) {
+    prefs.getBytes("game", &img, sizeof(img));
+    if (game_load(&img, sizeof(img))) {
+      Serial.printf("[mini] saved game restored (turn %d)\n", gs.turn);
+      return;
+    }
+  }
+  Serial.printf("[mini] no saved game: new game, %d players, %d life\n", game_players(), cfg.start_life);
+  game_new(game_players(), cfg.start_life);
+  game_dirty = settings_dirty = false;
+}
+
+/* ---------- Setup > Device ---------- */
+void plat_device_info(std::string &j)
+{
+  j += ",\"ver\":\"" MINI_VERSION "\",\"hotspot\":";
+  json_str(j, ap_ssid);
+  j += ",\"home\":";
+  json_str(j, wcfg.ssid);
+  j += ",\"ip\":\"";
+  if (sta_up) j += WiFi.localIP().toString().c_str();
+  j += "\",\"mdns\":\"";
+  j += host_name;
+  j += "\"";
+}
+
+/* ---------- the /wifi page ---------- */
+static String html_escape(const char *t)
+{
+  String s = t;
+  s.replace("&", "&amp;"); s.replace("<", "&lt;"); s.replace(">", "&gt;");
+  s.replace("\"", "&quot;"); s.replace("'", "&#39;");
+  return s;
+}
+
+static const char WIFI_HEAD[] = R"HTML(<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>MTG-ESP Mini Wi-Fi</title><style>
+body{margin:0;padding:16px;background:#0d0d12;color:#fff;font-family:-apple-system,Segoe UI,Roboto,sans-serif}
+label{display:block;margin-top:12px;font-size:14px;opacity:.8}input,select{width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:0;font-size:16px;margin-top:4px}
+button{margin-top:18px;width:100%;padding:12px;border:0;border-radius:10px;background:#2e7d32;color:#fff;font-size:17px;font-weight:700}
+button.alt{background:#2a2a3e}button.warn{background:#5a1a1a}
+.box{background:#1a1a2e;padding:10px;border-radius:8px;font-size:14px;line-height:1.5}a{color:#80cbc4}</style></head><body><h2>MTG-ESP Mini Wi-Fi</h2>)HTML";
+
+static void send_restarting(const String &msg)
+{
+  String h = WIFI_HEAD;
+  h += "<p class='box'>" + msg + "</p><p>The device restarts now (about 5 seconds). ";
+  h += "Then reconnect this phone and open the page again.</p><p><a href='/'>Back to the table</a></p></body></html>";
+  server.send(200, "text/html; charset=utf-8", h);
+  delay(500);
+  save_now();
+  ESP.restart();
+}
+
+static void handle_wifi(void)
+{
+  if (server.method() == HTTP_POST) {
+    String ssid = server.arg("ssid"), pass = server.arg("pass"), ap = server.arg("ap");
+    if (server.hasArg("forget")) {
+      wcfg.ssid[0] = wcfg.pass[0] = '\0';
+      wifi_save();
+      send_restarting("Home Wi-Fi forgotten: hotspot only.");
+      return;
+    }
+    ssid.trim();
+    if (ap.length() > 0 && (ap.length() < 8 || ap.length() > 63)) {
+      server.send(200, "text/html; charset=utf-8", String(WIFI_HEAD) +
+                  "<p class='box'>The hotspot password needs 8 to 63 characters. Nothing was changed.</p>"
+                  "<p><a href='/wifi'>Back</a></p></body></html>");
+      return;
+    }
+    if (ssid != wcfg.ssid) wcfg.pass[0] = '\0';            /* a new network: its own password */
+    snprintf(wcfg.ssid, sizeof(wcfg.ssid), "%s", ssid.c_str());
+    if (pass.length()) snprintf(wcfg.pass, sizeof(wcfg.pass), "%s", pass.c_str());
+    if (ap.length()) snprintf(wcfg.ap_pass, sizeof(wcfg.ap_pass), "%s", ap.c_str());
+    int tx = server.arg("tx").toInt();
+    if (tx >= 0 && tx < TX_LEVELS) wcfg.tx = (uint8_t)tx;
+    wifi_save();
+    send_restarting(wcfg.ssid[0] ? String("Saved. Joining \"") + html_escape(wcfg.ssid) +
+                    "\" after the restart. The hotspot stays on as well."
+                                 : String("Saved. Hotspot only."));
+    return;
+  }
+
+  String h = WIFI_HEAD;
+  h += "<div class='box'>Hotspot: <b>" + html_escape(ap_ssid) + "</b> (always on)<br>";
+  if (!wcfg.ssid[0]) {
+    h += "Home Wi-Fi: not set up";
+  } else if (sta_up) {
+    h += "Home Wi-Fi: on <b>" + html_escape(wcfg.ssid) + "</b><br>Open <b>http://" + WiFi.localIP().toString() +
+         "</b><br>or <b>http://" + String(host_name) + ".local</b>";
+  } else {
+    h += "Home Wi-Fi: connecting to <b>" + html_escape(wcfg.ssid) + "</b>...";
+    if (sta_fails) h += String("<br>Tries failed: ") + sta_fails + " (reason " + sta_reason + ")";
+  }
+  h += "</div><form method='post'>";
+  h += "<label>Home Wi-Fi name</label><input name='ssid' list='nets' autocapitalize='off' value='" + html_escape(wcfg.ssid) + "'>";
+  if (server.hasArg("scan")) {
+    int n = WiFi.scanNetworks();               /* about 3 s; phones may blink off the hotspot */
+    h += "<datalist id='nets'>";
+    for (int i = 0; i < n; i++) h += "<option value='" + html_escape(WiFi.SSID(i).c_str()) + "'>";
+    h += "</datalist>";
+    WiFi.scanDelete();
+  }
+  h += "<label>Home Wi-Fi password (leave empty to keep)</label><input name='pass' type='password'>";
+  h += "<label>Hotspot password (8+ characters, empty = keep)</label><input name='ap' autocapitalize='off' placeholder='" +
+       String(strcmp(wcfg.ap_pass, DEFAULT_AP_PASS) == 0 ? "default: " DEFAULT_AP_PASS : "(set)") + "'>";
+  h += "<label>Transmit power (lower if phones can't connect)</label><select name='tx'>";
+  for (int i = 0; i < TX_LEVELS; i++)
+    h += String("<option value='") + i + "'" + (i == wcfg.tx ? " selected" : "") + ">" + tx_names[i] + " dBm" +
+         (i == TX_DEFAULT ? " (default)" : "") + "</option>";
+  h += "</select><button>Save and restart</button></form>";
+  h += "<form method='get'><input type='hidden' name='scan' value='1'><button class='alt'>Look for networks</button></form>";
+  if (wcfg.ssid[0])
+    h += "<form method='post'><input type='hidden' name='forget' value='1'><button class='warn'>Forget home Wi-Fi</button></form>";
+  h += "<p><a href='/'>Back to the table</a></p></body></html>";
+  server.send(200, "text/html; charset=utf-8", h);
+}
+
+/* ---------- requests ---------- */
+static void handle_any(void)
+{
+  String uri = server.uri();
+  if (uri == "/" || uri == "/index.html") {
+    server.sendHeader("Cache-Control", "no-store");
+    server.send_P(200, "text/html; charset=utf-8", PAGE);
+    return;
+  }
+  if (uri == "/wifi") { handle_wifi(); return; }
+
+  api_args_t args;
+  std::string body, type;
+  for (int i = 0; i < server.args(); i++)
+    args.push_back(std::make_pair(std::string(server.argName(i).c_str()), std::string(server.arg(i).c_str())));
+  int code = api_handle(uri.c_str(), args, body, type);
+  if (code) {
+    if (uri == "/act") led_flash_until = millis() + 60;
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(code, type.c_str(), body.c_str());
+    if (api_restart_requested) { delay(300); save_now(); ESP.restart(); }
+    return;
+  }
+  /* anything else (phones checking for a sign-in page): go to the table,
+     at the address this phone reached us on */
+  server.sendHeader("Location", String("http://") + server.client().localIP().toString() + "/", true);
+  server.send(302, "text/plain", "");
+}
+
+/* ---------- Wi-Fi ---------- */
+static void on_wifi_event(arduino_event_id_t ev, arduino_event_info_t info)
+{
+  switch (ev) {
+    case ARDUINO_EVENT_WIFI_AP_STACONNECTED: Serial.printf("[mini] phone joined the hotspot\n"); break;
+    case ARDUINO_EVENT_WIFI_AP_STADISCONNECTED: Serial.printf("[mini] phone left the hotspot\n"); break;
+    case ARDUINO_EVENT_WIFI_STA_GOT_IP:
+      sta_up = true;
+      Serial.printf("[mini] on home Wi-Fi: http://%s or http://%s.local (channel %d)\n",
+                    WiFi.localIP().toString().c_str(), host_name, (int)WiFi.channel());
+      break;
+    case ARDUINO_EVENT_WIFI_STA_DISCONNECTED: {
+      int r = (int)info.wifi_sta_disconnected.reason;
+      if (r == 8) break;                     /* our own disconnect before a retry */
+      Serial.printf("[mini] home Wi-Fi %s (reason %d)\n", sta_up ? "lost" : "attempt failed", r);
+      sta_reason = r;
+      sta_up = false;
+      sta_failed = true;
+      break;
+    }
+    default: break;
+  }
+}
+
+static void sta_begin(void)
+{
+  Serial.printf("[mini] joining home Wi-Fi \"%s\" (try %d)\n", wcfg.ssid, sta_fails + 1);
+  sta_failed = false;
+  sta_trying = true;
+  sta_try_ms = millis();
+  WiFi.begin(wcfg.ssid, wcfg.pass);
+}
+
+static void wifi_start(void)
+{
+  uint8_t mac[6];
+  esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
+  snprintf(ap_ssid, sizeof(ap_ssid), "MTG-Mini-%02X%02X", mac[4], mac[5]);
+  snprintf(host_name, sizeof(host_name), "mtg-mini-%02x%02x", mac[4], mac[5]);
+
+  WiFi.persistent(false);                    /* our settings live in our own storage */
+  WiFi.onEvent(on_wifi_event);
+  WiFi.mode(WIFI_AP_STA);
+  WiFi.setHostname(host_name);
+  WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
+  if (!WiFi.softAP(ap_ssid, wcfg.ap_pass, 1, 0, 8))
+    Serial.printf("[mini] hotspot failed to start\n");
+  WiFi.setTxPower(tx_levels[wcfg.tx]);
+  WiFi.setSleep(false);
+  Serial.printf("[mini] hotspot %s, password %s, http://192.168.4.1 (transmit %s dBm)\n", ap_ssid,
+                strcmp(wcfg.ap_pass, DEFAULT_AP_PASS) == 0 ? DEFAULT_AP_PASS : "(custom)", tx_names[wcfg.tx]);
+  dns.start(53, "*", WiFi.softAPIP());
+  if (wcfg.ssid[0]) {
+    WiFi.setAutoReconnect(false);            /* we retry ourselves, spaced out */
+    sta_begin();
+  }
+  server.onNotFound(handle_any);
+  server.begin();
+  if (MDNS.begin(host_name)) MDNS.addService("http", "tcp", 80);
+}
+
+static void wifi_loop(void)
+{
+  static const uint32_t waits[] = {5000, 10000, 20000, 30000};
+  if (!wcfg.ssid[0] || sta_up) { if (sta_up) { sta_fails = 0; sta_trying = false; } return; }
+  if (sta_trying && (sta_failed || millis() - sta_try_ms > 30000)) {
+    sta_trying = false;
+    sta_fails++;
+    sta_try_ms = millis();                   /* the wait starts now */
+  }
+  if (!sta_trying) {
+    int k = sta_fails - 1;
+    if (k < 0) k = 0;
+    if (k > 3) k = 3;
+    if (millis() - sta_try_ms >= waits[k]) {
+      WiFi.disconnect(false);                /* clear the failed try; the hotspot stays */
+      sta_begin();
+    }
+  }
+}
+
+/* ---------- LED and BOOT button ---------- */
+static void led(bool on) { digitalWrite(LED_PIN, on ? LOW : HIGH); }
+
+/* A short flash every 3 s (two on home Wi-Fi), and a blink on each tap. */
+static void led_loop(void)
+{
+  uint32_t t = millis() % 3000;
+  bool on = t < 40 || (sta_up && t >= 200 && t < 240) || millis() < led_flash_until;
+  led(on);
+}
+
+/* Hold BOOT for 5 s: forget home Wi-Fi and reset the hotspot password
+   (the way back in if the password is lost). A short press logs status. */
+static void button_loop(void)
+{
+  static uint32_t down_ms = 0;
+  static bool was_down = false;
+  bool down = digitalRead(BUTTON_PIN) == LOW;
+  if (down && !was_down) down_ms = millis();
+  if (down && millis() - down_ms > 5000) {
+    Serial.printf("[mini] BOOT held: Wi-Fi settings back to default\n");
+    for (int i = 0; i < 10; i++) { led(true); delay(80); led(false); delay(80); }
+    wifi_defaults();
+    wifi_save();
+    save_now();
+    ESP.restart();
+  }
+  if (!down && was_down && millis() - down_ms < 1000)
+    Serial.printf("[mini] %s, home Wi-Fi %s%s, %d players, free memory %u\n", ap_ssid,
+                  wcfg.ssid[0] ? wcfg.ssid : "not set", sta_up ? " (up)" : "", game_players(),
+                  (unsigned)ESP.getFreeHeap());
+  was_down = down;
+}
+
+/* ---------- start ---------- */
+void setup()
+{
+  pinMode(LED_PIN, OUTPUT);
+  led(true);
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
+  Serial.begin(115200);
+  delay(300);
+  Serial.printf("\n[mini] MTG-ESP Mini %s\n", MINI_VERSION);
+  load_all();
+  wifi_start();
+  led(false);
+}
+
+void loop()
+{
+  dns.processNextRequest();
+  server.handleClient();
+  wifi_loop();
+  button_loop();
+  led_loop();
+  if (game_dirty || settings_dirty) {
+    if (dirty_since == 0) dirty_since = millis() | 1;
+    else if (millis() - dirty_since >= SAVE_DELAY_MS) save_now();
+  }
+  delay(2);
+}

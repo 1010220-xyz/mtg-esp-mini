@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Phone page test: opens the page in headless Chrome (phone-sized)
+against test/serve.py and clicks through every tab. Fails on any
+JavaScript error. Needs: pip install playwright, and Chrome.
+Usage: python3 test/test_page.py [--shots DIR]"""
+import os
+import subprocess
+import sys
+import time
+import urllib.request
+
+from playwright.sync_api import sync_playwright
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PORT = 8765
+URL = "http://127.0.0.1:%d" % PORT
+CHROME = "/usr/bin/google-chrome"
+
+
+def get(path):
+    return urllib.request.urlopen(URL + path).read().decode()
+
+
+def main():
+    shots = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None
+    srv = subprocess.Popen([sys.executable, os.path.join(HERE, "serve.py"), str(PORT)], stdout=subprocess.DEVNULL)
+    errors = []
+    try:
+        for _ in range(50):
+            try:
+                get("/state")
+                break
+            except OSError:
+                time.sleep(0.1)
+        with sync_playwright() as pw:
+            b = pw.chromium.launch(executable_path=CHROME if os.path.exists(CHROME) else None)
+            pg = b.new_page(viewport={"width": 390, "height": 844})
+            pg.on("pageerror", lambda e: errors.append("page error: %s" % e))
+            pg.on("console", lambda m: m.type == "error" and errors.append("console: %s" % m.text))
+            pg.on("dialog", lambda d: d.accept("1") if d.type == "prompt" else d.accept())
+            pg.goto(URL + "/")
+            pg.wait_for_selector("#tbl .t")
+
+            def shot(name):
+                if shots:
+                    os.makedirs(shots, exist_ok=True)
+                    pg.screenshot(path=os.path.join(shots, name + ".png"), full_page=True)
+
+            def tab(t):
+                pg.click("nav button[data-t=%s]" % t)
+                pg.wait_for_timeout(300)
+
+            # Table: minus on seat 1, then the seat's sheet
+            assert pg.locator("#tbl .t").count() == 4
+            pg.locator("#tbl .t").nth(0).locator("button.pm").first.click()
+            pg.wait_for_timeout(300)
+            assert '"life":39' in get("/state")
+            shot("1-table")
+            pg.locator("#tbl .t").nth(1).click()
+            pg.wait_for_selector("#sheet", state="visible")
+            pg.click("#sh button:has-text('Rename')")
+            pg.fill("#nmi", "Ann")
+            pg.click("#sh button:has-text('Save')")
+            pg.wait_for_timeout(400)
+            assert '"name":"Ann"' in get("/state")
+            pg.click("#sh button:has-text('Colour')")      # Save went back to the seat's sheet
+            pg.wait_for_selector("#sh .pal button")
+            shot("2-colour")
+            pg.locator("#sh .pal button").nth(4).click()
+            pg.wait_for_timeout(400)
+            assert '"ci":4' in get("/state")
+            pg.click("#sh button:has-text('Close')")
+            pg.locator("#tbl .t").nth(2).click()
+            pg.locator("#sh .g button:has-text('+')").first.click()   # commander damage from seat 1
+            pg.wait_for_timeout(300)
+            shot("3-sheet")
+            pg.click("#sh button:has-text('Close')")
+
+            # Me
+            tab("me")
+            pg.locator("#mev button").first.click()     # pick seat 1
+            pg.wait_for_selector("#mev .card")
+            pg.click("#mev .pmrow button:has-text('+5')")
+            pg.wait_for_timeout(300)
+            shot("4-me")
+
+            # Game
+            tab("game")
+            pg.click("#p-game button:has-text('Lose 1')")
+            pg.click("#p-game button:has-text('Random first player')")
+            pg.wait_for_timeout(2500)
+            assert "goes first" in pg.inner_text("#gres")
+            shot("5-game")
+
+            # Tools
+            tab("tools")
+            pg.click("#p-tools button:has-text('Roll')")
+            pg.wait_for_timeout(2500)
+            assert "d20:" in pg.inner_text("#res")
+            pg.wait_for_selector("#pc .plane")
+            pg.click("#pc button:has-text('Counters')")
+            pg.wait_for_timeout(300)
+            shot("6-tools")
+
+            # Setup: Device section, then a new game with 6 players
+            tab("setup")
+            pg.wait_for_selector("#p-setup h3:has-text('Device')")
+            assert "MTG-Mini-TEST" in pg.inner_text("#p-setup")
+            assert "Shown on display" not in pg.inner_text("#p-setup")
+            shot("7-setup")
+            plus = pg.locator("#p-setup .row:has-text('Players') button:has-text('+')")
+            plus.click()
+            plus.click()
+            pg.click("#p-setup button:has-text('Start new game')")
+            pg.wait_for_timeout(500)
+            assert get("/state").count('"name"') == 6
+            tab("table")
+            pg.wait_for_timeout(300)
+            assert pg.locator("#tbl .t").count() == 6
+            shot("8-six")
+            b.close()
+    finally:
+        srv.terminate()
+    if errors:
+        print("\n".join(errors))
+        sys.exit(1)
+    print("phone page ok")
+
+
+if __name__ == "__main__":
+    main()

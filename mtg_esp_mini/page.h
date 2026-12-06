@@ -1,0 +1,322 @@
+/* MTG-ESP Mini: the phone page. Started as a copy of MTG-ESP's page
+   (knobby_web.cpp) so both look and work the same; changes: no display
+   settings (Setup > Device instead), Interplanar Tunnel picks here. */
+#ifndef MINI_PAGE_H
+#define MINI_PAGE_H
+
+static const char PAGE[] = R"HTML(<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>MTG-ESP Mini</title><style>
+*{box-sizing:border-box}body{margin:0;background:#0d0d12;color:#fff;font-family:-apple-system,Segoe UI,Roboto,sans-serif;-webkit-user-select:none;user-select:none}
+header{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:#15151f}
+header b{font-size:17px}header a{color:#80cbc4;font-size:14px;text-decoration:none}
+nav{display:flex;gap:4px;padding:6px 6px 0;background:#15151f;position:sticky;top:0;z-index:3}
+nav button{flex:1;border-radius:10px 10px 0 0;padding:9px 0;font-size:14px;background:#22222f}
+nav button.on{background:#2e6b8a}
+#tbl{position:relative;margin:6px auto;width:98%}
+.t{position:absolute;border:1px solid #000;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.t.out{opacity:.35}.t.me{box-shadow:inset 0 0 0 3px #fff}
+.t .n{position:absolute;top:3px;left:0;right:0;text-align:center;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
+.t .l{font-weight:800;line-height:1}.t .tm{font-size:12px;opacity:.9}.t .bd{font-size:10px;opacity:.85;text-align:center;padding:0 2px}
+.t .pm{position:absolute;bottom:3px;width:34px;height:30px;border-radius:15px;border:0;background:rgba(0,0,0,.3);color:inherit;font-size:20px;font-weight:700;padding:0}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:6px;background:#15151f;border:2px solid #333;padding:0 8px;font-size:13px;white-space:nowrap}
+.bar b{font-size:15px}#strip{position:absolute;left:0}
+#mev{margin:6px 8px}#mev .bar{height:36px;margin-top:8px;border-radius:10px}
+.card{border-radius:16px;padding:10px 10px 12px;text-align:center}.card.out{opacity:.45}
+.card .nm{font-size:20px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .big{font-size:min(36vw,190px);font-weight:800;line-height:1;margin:4px 0}
+.card .sub{font-size:14px;opacity:.9;min-height:18px}
+.pmrow{display:flex;gap:8px;margin-top:8px}.pmrow button{flex:1;font-size:24px;padding:14px 0;background:rgba(0,0,0,.28);color:inherit}
+#others{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px;margin-top:8px}
+.o{border-radius:10px;padding:6px 4px;text-align:center;border:1px solid #000}.o.out{opacity:.35}
+.o div{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.o b{font-size:28px;line-height:1.1}
+.sec{margin:10px;padding:10px;background:#15151f;border-radius:12px}
+.sec h3{margin:0 0 8px;font-size:15px;color:#80cbc4}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0}
+button{border:0;border-radius:10px;background:#2a2a3e;color:#fff;font-size:15px;font-weight:600;padding:9px 12px}
+button:active{background:#80cbc4;color:#000}button.go{background:#2e6b8a}button.warn{background:#5a1a1a}
+button.sel{box-shadow:0 0 0 3px #fff inset}button.dim{opacity:.45}
+select,input{padding:8px;border-radius:8px;border:0;font-size:16px}
+.res{font-size:20px;font-weight:700;min-height:26px;color:#ffc93c;text-align:center;margin-top:6px;white-space:pre-line}
+#sheet{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:5}
+#sh{position:absolute;left:0;right:0;bottom:0;max-height:88%;overflow:auto;background:#15151f;border-radius:16px 16px 0 0;padding:12px}
+#sh h3{color:#80cbc4;font-size:15px;margin:10px 0 4px}
+.g{display:grid;grid-template-columns:1fr auto 44px auto;gap:6px;align-items:center;font-size:14px;margin:4px 0}
+.g b{text-align:center}.g button{padding:6px 12px}
+.st{display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:center;margin:5px 0}
+.st .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sw{width:40px;height:36px;border-radius:8px;padding:0;border:2px solid #000}
+.pal{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:6px}
+.pal button{height:52px;font-size:11px;padding:2px;border:2px solid #000;text-shadow:0 0 3px #000}
+.num{min-width:44px;text-align:center;font-size:20px;font-weight:800}
+.lbl{min-width:118px;font-size:14px}
+.plane{background:#0b0b16;border-radius:10px;padding:10px;margin:6px 0}
+.plane b{font-size:17px}.plane i{display:block;font-size:12px;opacity:.7;margin:2px 0 6px}
+.plane p{margin:4px 0;font-size:14px;line-height:1.35}.plane .ch{color:#ffc93c}
+.mana{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;text-align:center}
+.mana div{border-radius:10px;padding:6px 0}.mana b{display:block;font-size:26px}.mana button{padding:6px 0;width:42%;margin:1px;font-size:18px}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:5px 4px;text-align:center;border-bottom:1px solid #2a2a3e}td:first-child,th:first-child{text-align:left}
+canvas{width:100%;background:#0b0b16;border-radius:8px}
+#leg{font-size:12px;display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.hint{text-align:center;opacity:.6;font-size:12px;margin:6px 10px}
+</style></head><body>
+<header><b>MTG-ESP Mini</b><a href="/wifi">Wi-Fi</a></header>
+<nav id="nav"><button data-t="table">Table</button><button data-t="me">Me</button><button data-t="game">Game</button><button data-t="tools">Tools</button><button data-t="setup">Setup</button></nav>
+
+<div id="p-table"><div id="tbl"></div><p class="hint">Tap a player for life, damage, counters, name, colour and result. Tap the timer bar to pass the turn.</p></div>
+<div id="p-me"><div id="mev"></div></div>
+
+<div id="p-turn" class="sec"><h3>Turn</h3>
+<div class="row"><button class="go" onclick="act('timer=start')">Start timer</button><button onclick="act('timer=pause')" id="pz">Pause</button>
+<button onclick="act('pass=1')">Pass turn</button><button onclick="act('timer=round')">Next round</button></div>
+<div class="row"><button onclick="act('timer=undo')">Undo pass</button><button class="warn" onclick="if(confirm('Stop the timer?'))act('timer=stop')">Stop</button>
+<button id="trk" onclick="act('tracker='+(S&&S.tracker?0:1))">Turn Tracker</button></div></div>
+
+<div id="p-game"></div>
+
+<div id="p-tools">
+<div class="sec"><h3>Dice &amp; Random</h3>
+<div class="row"><select id="dn"></select><select id="ds"></select><button class="go" onclick="rnd('dice='+$('dn').value+'&sides='+$('ds').value,'Rolling...')">Roll</button>
+<button onclick="rnd('coin=1','Flipping coin...')">Flip coin</button></div>
+<div class="row">Random player: <button onclick="pick(0)">All</button><button onclick="pick(1)">All others</button><button onclick="pick(2)">Opponents</button></div>
+<div class="row"><button class="warn" onclick="if(confirm('Shuffle who sits where? Life and counters stay with the seat.'))rnd('shuffle=1','Shuffling seats...')">Randomize seats</button></div>
+<div id="res" class="res"></div></div>
+<div class="sec"><h3>Mana pool <span style="opacity:.6;font-size:12px">(this phone only)</span></h3><div id="mana"></div></div>
+<div class="sec"><h3>Planechase <span style="opacity:.6;font-size:12px">(shared deck)</span></h3><div id="pc"></div></div>
+<div class="sec"><h3>Life chart</h3><canvas id="cv" width="640" height="300"></canvas><div id="leg"></div>
+<div class="row"><button onclick="chart()">Refresh</button></div></div>
+</div>
+
+<div id="p-setup"></div>
+
+<div id="sheet" onclick="if(event.target.id=='sheet')closeS()"><div id="sh"></div></div>
+<script>
+const CN=["Cmdr tax","Partner tax","Poison","Experience","Energy","Storm","Treasure","City's Blessing"];
+const RN=['None','Eliminated','Scooped','Won'],TN=['–','A','B','C','D'],CLK=[0,10,15,20,25,30,45];
+const L={1:[[0,0,320,240]],2:[[0,120,320,120],[0,0,320,120]],3:[[0,120,200,120],[0,0,200,120],[200,0,120,240]],
+4:[[0,120,160,120],[0,0,160,120],[160,0,160,120],[160,120,160,120]],5:[[110,120,110,120],[0,120,110,120],[0,0,110,120],[110,0,110,120],[220,0,100,240]],
+6:[[0,120,107,120],[0,0,107,120],[107,0,106,120],[213,0,107,120],[213,120,107,120],[107,120,106,120]],
+7:[[160,120,80,120],[80,120,80,120],[0,120,80,120],[0,0,80,120],[80,0,80,120],[160,0,80,120],[240,0,80,240]],
+8:[[0,120,80,120],[0,0,80,120],[80,0,80,120],[160,0,80,120],[240,0,80,120],[240,120,80,120],[160,120,80,120],[80,120,80,120]]};
+const LS=(k,d)=>{try{return localStorage.getItem(k)??d}catch(e){return d}},SS=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+let me=parseInt(LS('knobbyMe','-1')),tab=LS('knobbyTab',LS('knobbyView','table')),S=null,busy=false,open=-1,kind='',LI=null,PC=null;
+let GR='',draft=null,mana=JSON.parse(LS('knobbyMana','[0,0,0,0,0,0]'));
+let GM=0,GA=1,DS=null,HU=200,SH=0;
+const $=id=>document.getElementById(id);
+const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function fmt(ms){let s=Math.floor(ms/1000);return s>=3600?Math.floor(s/3600)+'h'+String(Math.floor(s/60)%60).padStart(2,'0'):Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+function act(q){return fetch('/act?'+q).then(()=>load());}
+function pb(i,p,on,click,extra){return `<button class="${on?'sel':''}" style="background:${p.color};color:${p.text}" onclick="${click}">${extra||''}${esc(p.name)}</button>`;}
+for(let i=1;i<=8;i++)$('dn').innerHTML+=`<option>${i}</option>`;
+[4,6,8,10,12,20,100].forEach(v=>$('ds').innerHTML+=`<option ${v==20?'selected':''} value="${v}">d${v}</option>`);
+function rnd(q,msg,out){out=out||'res';const put=t=>{if(out=='gres')GR=t;const e=$(out);if(e)e.textContent=t;};put(msg);const t0=Date.now();
+ fetch('/act?'+q).then(r=>r.json()).then(j=>setTimeout(()=>{put(j.text);load();},Math.max(0,2000-(Date.now()-t0))));}
+function pick(sc){let w=me;if(sc>0){const names=S.players.map((p,i)=>(i+1)+'. '+p.name).join('\n');
+ const a=prompt('Who are you?\n'+names,me>=0?String(me+1):'');if(a===null)return;w=parseInt(a)-1;if(!(w>=0&&w<S.players.length))return;}
+ rnd('pick='+sc+'&me='+w,'Selecting someone...');}
+function lists(){return fetch('/lists').then(r=>r.json()).then(j=>{LI=j;return j;});}
+
+/* ---------- tabs ---------- */
+document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>setTab(b.dataset.t));
+function setTab(t){tab=t;SS('knobbyTab',t);window.scrollTo(0,0);
+ if(t=='setup'){draft=null;lists().then(()=>S&&draw());dset();}if(t=='tools'){plane();chart();}if(S)draw();}
+
+/* ---------- Table ---------- */
+function stripTx(){const a=S.active>=0&&S.players[S.active]?esc(S.players[S.active].name):'';
+ return S.turn>0?`<span>${a?'<b>'+a+'</b>: '+fmt(S.this_ms):''}</span><b>${S.paused?'⏸ ':''}Turn ${S.turn}: ${fmt(a?S.round_ms:S.this_ms)}</b><span>Total: ${fmt(S.game_ms)}</span>`:'<span style="opacity:.6">Timer off</span>';}
+function setMe(i){me=i;SS('knobbyMe',me);if(S)draw();}
+function badges(i,p){let b=[];p.c.forEach((v,k)=>{if(v>0)b.push(k==7?'City':CN[k]+' '+v);});
+ if(S.monarch==i)b.unshift('♛ Monarch');if(S.initiative==i)b.unshift('Initiative');if(p.r)b.unshift(RN[p.r]);return b;}
+function tileHTML(i,p){let b=[];p.c.forEach((v,k)=>{if(v>0)b.push(k==7?'City':CN[k]+' '+v);});
+ if(S.monarch==i)b.unshift('♛');if(S.initiative==i)b.unshift('Init');if(p.r==3)b.unshift('Won');
+ let t='';if(S.tracker&&S.turn>0){t=S.clock>0?fmt(Math.max(0,S.clock*60000-p.t)):fmt(p.t);}
+ return `<div class="n">${(S.active==i?'▶ ':'')+(i==me?'★ ':'')+esc(p.name)}${p.team?' ('+p.team+')':''}</div>
+ <div class="l">${p.life}</div><div class="tm">${t}</div><div class="bd">${b.join(' · ')}</div>
+ <button class="pm" style="left:3px" onclick="event.stopPropagation();act('p=${i}&d=-1')">−</button>
+ <button class="pm" style="right:3px" onclick="event.stopPropagation();act('p=${i}&d=1')">+</button>`;}
+function drawTable(){const n=S.players.length,lay=L[Math.min(Math.max(n,1),8)],tb=$('tbl');
+ const W=tb.clientWidth,H=Math.round(Math.min(W*0.9,innerHeight*0.6)),ST=n>1?36:0;tb.style.height=H+'px';
+ let h='',full=W;lay.forEach(r=>{if(r[3]>=240)full=Math.min(full,r[0]*W/320);});
+ for(let i=0;i<n;i++){const r=lay[i],p=S.players[i];let x=r[0]*W/320,w=r[2]*W/320,y,hh;
+  if(r[3]>=240||n==1){y=0;hh=H;}else if(r[1]<120){y=0;hh=(H-ST)/2;}else{y=(H+ST)/2;hh=(H-ST)/2;}
+  const fs=Math.max(18,Math.min(w*0.42,hh*0.42));
+  h+=`<div class="t${p.out?' out':''}${i==me?' me':''}" onclick="sheet(${i})" style="left:${x}px;top:${y}px;width:${w}px;height:${hh}px;background:${p.color};color:${p.text}">${tileHTML(i,p).replace('class="l"','class="l" style="font-size:'+fs+'px"').replace('class="n"','class="n" style="font-size:'+Math.max(12,Math.min(18,w/7))+'px"')}</div>`;}
+ if(n>1)h+=`<div id="strip" class="bar" onclick="if(S.turn>0)act('pass=1')" style="top:${(H-ST)/2}px;height:${ST}px;width:${full}px">${stripTx()}</div>`;
+ tb.innerHTML=h;}
+
+/* ---------- Me ---------- */
+function drawMe(){const n=S.players.length,m=$('mev');
+ if(!(me>=0&&me<n)){m.innerHTML='<div class="sec" style="margin:0"><h3>Which seat is yours?</h3><div class="row">'+
+  S.players.map((p,i)=>pb(i,p,0,'setMe('+i+')')).join('')+'</div></div>';return;}
+ const p=S.players[me],mine=S.active==me&&S.turn>0;
+ let t='';if(S.tracker&&S.turn>0)t=S.clock>0?'Clock '+fmt(Math.max(0,S.clock*60000-p.t)):'My time '+fmt(p.t);
+ let h=`<div class="card${p.out?' out':''}" style="background:${p.color};color:${p.text}">
+ <div class="nm">${mine?'▶ ':''}${esc(p.name)}${p.team?' (team '+p.team+')':''}${p.out?' · out':''}</div>
+ <div class="big">${p.life}</div><div class="sub">${[t].concat(badges(me,p)).filter(x=>x).join(' · ')}</div>
+ <div class="pmrow"><button onclick="act('p=${me}&d=-5')">−5</button><button onclick="act('p=${me}&d=-1')">−1</button><button onclick="act('p=${me}&d=1')">+1</button><button onclick="act('p=${me}&d=5')">+5</button></div>
+ <div class="pmrow"><button style="font-size:16px" onclick="sheet(${me})">Damage, counters &amp; more</button><button style="font-size:16px" onclick="GM=0;setTab('game')">Drain / group</button></div></div>`;
+ if(n>1)h+=`<div class="bar" onclick="if(S.turn>0)act('pass=1')">${stripTx()}</div>`;
+ if(mine)h+=`<div class="pmrow"><button class="go" style="font-size:20px" onclick="act('pass=1')">Pass turn</button></div>`;
+ h+='<div id="others">'+S.players.map((q,i)=>i==me?'':`<div class="o${q.out?' out':''}" onclick="sheet(${i})" style="background:${q.color};color:${q.text}"><div>${S.active==i?'▶ ':''}${S.monarch==i?'♛ ':''}${esc(q.name)}</div><b>${q.life}</b></div>`).join('')+'</div>';
+ h+=`<div class="row" style="justify-content:center;margin-top:8px"><button onclick="setMe(-1)">Change seat</button></div>`;
+ m.innerHTML=h;}
+
+/* ---------- Game ---------- */
+/* group life change, like the display's "hold: All" screen */
+function grpHits(){const P=S.players,mine=me>=0&&me<P.length,t=mine?P[me].tm:0;
+ return P.map((p,i)=>{if(p.out)return 0;if(i==me&&GM!=2)return 0;if(GM==0&&i!=me&&t&&p.tm==t)return 0;return 1;});}
+function ga(d){GA=Math.min(99,Math.max(1,GA+d));draw();}
+function grp(sign){act('grp='+GM+'&p='+me+'&d='+(sign*GA));}
+function grpHTML(){const P=S.players,mine=me>=0&&me<P.length;if(!mine&&GM<2)GM=2;
+ const hit=grpHits(),who=P.filter((p,i)=>hit[i]).map(p=>esc(p.name)).join(', ')||'nobody';
+ let h='<div class="sec"><h3>Group life change</h3>';
+ if(!mine)h+='<p class="hint" style="text-align:left;margin:0 0 6px">Pick your seat on the Me tab to leave yourself out.</p>';
+ h+='<div class="row">'+['Opponents','Everyone but me','Everyone'].map((t,k)=>{const off=!mine&&k<2;
+  return `<button class="${GM==k?'sel':''}${off?' dim':''}" onclick="${off?'':'GM='+k+';draw()'}">${t}</button>`;}).join('')+'</div>';
+ h+=`<div class="row" style="justify-content:center"><button onclick="ga(-5)">−5</button><button onclick="ga(-1)">−1</button><span class="num">${GA}</span><button onclick="ga(1)">+1</button><button onclick="ga(5)">+5</button></div>
+ <div class="row"><button class="warn" style="flex:1" onclick="grp(-1)">Lose ${GA}</button><button class="go" style="flex:1" onclick="grp(1)">Gain ${GA}</button></div>
+ <p class="hint" style="text-align:left;margin:4px 0 0">Hits: ${who}</p></div>`;return h;}
+function drawGame(){const P=S.players;
+ const hold=(k,cur)=>'<div class="row">'+P.map((p,i)=>pb(i,p,cur==i,`act('${k}=${cur==i?-1:i}')`)).join('')+`<button class="${cur<0?'sel':''}" onclick="act('${k}=-1')">Nobody</button></div>`;
+ let h=grpHTML()+`<div class="sec"><h3>♛ Monarch</h3>${hold('monarch',S.monarch)}</div>
+ <div class="sec"><h3>Initiative</h3>${hold('initiative',S.initiative)}</div>
+ <div class="sec"><h3>Day / Night</h3><div class="row">${['Off','☀ Day','☾ Night'].map((t,k)=>`<button class="${S.dn==k?'sel':''}" onclick="act('dn=${k}')">${t}</button>`).join('')}</div></div>
+ <div class="sec"><h3>Who goes first</h3><div class="row"><button class="go" onclick="if(S.turn<=0||confirm('Restart the turn timer with a random first player?'))rnd('first=1','Choosing...','gres')">Random first player</button></div><div id="gres" class="res">${esc(GR)}</div></div>
+ <div class="sec"><h3>Results</h3>`;
+ P.forEach((p,i)=>{h+=`<div class="st"><button class="sw" style="background:${p.color}"></button><span class="nm">${esc(p.name)}${p.out?' (out)':''}</span><span></span></div><div class="row" style="margin:0 0 8px">`+
+  [3,2,1,0].map(r=>`<button class="${p.r==r?'sel':''}" onclick="act('p=${i}&result=${r}')">${r?RN[r]:'Clear'}</button>`).join('')+'</div>';});
+ h+=`</div><div class="sec"><h3>Undo &amp; reset</h3><div class="row"><button onclick="act('undo=1')">Undo last life change</button>
+ <button class="warn" onclick="if(confirm('Start a new game with the same players and starting life?'))act('newgame=1')">New game</button></div></div>`;
+ $('p-game').innerHTML=h;}
+
+/* ---------- Tools: mana (this phone), planechase (shared) ---------- */
+const MC=[['W','#f5ecc9','#000'],['U','#1e6fd9','#fff'],['B','#3a3a3a','#fff'],['R','#d9361e','#fff'],['G','#1f8a3a','#fff'],['C','#9e9e9e','#000']];
+function drawMana(){$('mana').innerHTML='<div class="mana">'+MC.map((c,k)=>`<div style="background:${c[1]};color:${c[2]}">${c[0]}<b>${mana[k]}</b><button onclick="mn(${k},-1)">−</button><button onclick="mn(${k},1)">+</button></div>`).join('')+
+ '</div><div class="row" style="justify-content:center;margin-top:6px"><button onclick="mana=[0,0,0,0,0,0];mn(0,0)">Empty pool</button></div>';}
+function mn(k,d){mana[k]=Math.max(0,mana[k]+d);SS('knobbyMana',JSON.stringify(mana));drawMana();}
+function plane(op){(op?fetch('/act?plane='+op):Promise.resolve()).then(()=>fetch('/plane')).then(r=>r.json()).then(j=>{PC=j;drawPlane();});}
+function drawPlane(){if(!PC)return;const c0=PC.cards[0],ph=c0&&c0.phen;
+ let h=PC.cards.map(c=>`<div class="plane"><b>${esc(c.name)}</b><i>${esc(c.type)}</i><p>${esc(c.text)}</p>${c.chaos?'<p class="ch">CHAOS: '+esc(c.chaos)+'</p>':''}</div>`).join('');
+ if(PC.tunnel&&PC.tunnel.length)h+='<div class="row">'+PC.tunnel.map(t=>`<button class="go" onclick="plane('pick&c=${t[0]}')">${esc(t[1])}</button>`).join('')+'</div>';
+ h+=`<div class="res" style="font-size:15px">${esc(PC.status)}</div><div class="row">
+ <button class="go ${ph?'dim':''}" onclick="${ph?'':'plane(\'roll\')'}">Roll (cost ${PC.cost})</button>
+ <button onclick="if(${ph?1:0}||confirm('Planeswalk away?'))plane('walk')">${ph?'Resolve':'Planeswalk'}</button>
+ ${PC.stairs?'<button onclick="plane(\'bottom\')">Bottom it</button>':''}</div>
+ <div class="row"><button onclick="plane('ctr')">Counters: ${PC.ctr}</button><button onclick="plane('ctr0')">Clear counters</button>
+ <button onclick="plane('cost0')">Reset roll cost</button><button class="warn" onclick="if(confirm('Shuffle a new planar deck?'))plane('new')">New deck</button></div>`;
+ $('pc').innerHTML=h;}
+
+/* ---------- Setup ---------- */
+function dr(k,d,lo,hi){draft[k]=Math.min(hi,Math.max(lo,draft[k]+d));if(k=='np')draft.track=Math.min(draft.np,8);if(draft.track>draft.np)draft.track=draft.np;drawSetup();}
+function drawSetup(){if(!draft)draft={np:S.np,track:S.track,life:S.life0};const P=S.players;
+ const same=draft.np==S.np&&draft.track==S.track&&draft.life==S.life0;
+ const step=(lb,k,lo,hi)=>`<div class="row"><span class="lbl">${lb}</span><button onclick="dr('${k}',-1,${lo},${hi})">−</button><span class="num">${draft[k]}</span><button onclick="dr('${k}',1,${lo},${hi})">+</button></div>`;
+ let h=`<div class="sec"><h3>New game</h3>${step('Players','np',1,8)}${step('Starting life','life',1,999)}
+ <div class="row"><span class="lbl"></span>${[20,25,30,40].map(v=>`<button class="${draft.life==v?'sel':''}" onclick="draft.life=${v};drawSetup()">${v}</button>`).join('')}</div>
+ <div class="row"><button class="go" onclick="newGame()">${same?'Start new game':'Start new game with this setup'}</button>${same?'':'<button onclick="draft=null;drawSetup()">Undo changes</button>'}</div>
+</div>
+ <div class="sec"><h3>Seats</h3><p class="hint" style="text-align:left;margin:0 0 6px">Colour · name · team</p>`;
+ P.forEach((p,i)=>{h+=`<div class="st"><button class="sw" style="background:${p.color}" onclick="colorSheet(${i})"></button>
+  <button class="nm" style="text-align:left" onclick="nameSheet(${i})">${esc(p.name)} ✎</button>
+  <button onclick="act('p=${i}&team=${(p.tm+1)%5}')">Team ${TN[p.tm]}</button></div>`;});
+ h+=`</div><div class="sec"><h3>Game options</h3>
+ <div class="row"><span class="lbl">Turn Tracker</span><button class="${S.tracker?'sel':''}" onclick="act('tracker='+(S.tracker?0:1))">${S.tracker?'On':'Off'}</button></div>
+ <div class="row"><span class="lbl">Player clock</span><button onclick="act('opt=clock&v=${(S.clki+1)%CLK.length}')">${CLK[S.clki]?CLK[S.clki]+' min':'Off (count up)'}</button></div>
+ <div class="row"><span class="lbl">Out at 0 life</span><button class="${S.ae?'sel':''}" onclick="act('opt=ae&v=${S.ae?0:1}')">${S.ae?'On':'Off'}</button></div>
+ <div class="row"><span class="lbl">Random first player each new game</span><button class="${S.rf?'sel':''}" onclick="act('opt=rf&v=${S.rf?0:1}')">${S.rf?'On':'Off'}</button></div></div>
+ ${dispHTML()}<div class="sec"><h3>Player stats</h3>`;
+ if(LI&&LI.stats.length)h+='<table><tr><th>Name</th><th>Won</th><th>Out</th><th>Scooped</th></tr>'+LI.stats.map(s=>`<tr><td>${esc(s[0])}</td><td>${s[1]}</td><td>${s[2]}</td><td>${s[3]}</td></tr>`).join('')+'</table>';
+ else h+='<p class="hint" style="text-align:left">No results saved yet. Mark a winner under Game → Results.</p>';
+ h+='<div class="row"><button onclick="lists().then(drawSetup)">Refresh</button></div></div>';
+ $('p-setup').innerHTML=h;}
+/* Setup > Device: Wi-Fi and firmware */
+function dset(){return fetch('/settings').then(r=>r.json()).then(j=>{DS=j;if(tab=='setup'&&S)drawSetup();});}
+function dispHTML(){if(!DS)return '<div class="sec"><h3>Device</h3><p class="hint">Loading…</p></div>';
+ const ln=(k,v)=>`<div class="row"><span class="lbl">${k}</span><span>${v}</span></div>`;
+ return `<div class="sec"><h3>Device</h3>${ln('Hotspot',esc(DS.hotspot))}
+ ${ln('Home Wi-Fi',DS.home?esc(DS.home)+' · '+(DS.ip?esc(DS.ip):'connecting…'):'not set up')}
+ ${DS.ip?ln('Address','http://'+esc(DS.mdns)+'.local'):''}${ln('Firmware',esc(DS.ver))}
+ <div class="row" style="margin-top:10px"><button onclick="location.href='/wifi'">Wi-Fi settings</button>
+ <button onclick="if(confirm('Restart the device? The game is saved first.'))act('power=2')">Restart</button></div></div>`;}
+function newGame(){const d=draft;if(!confirm('Start a new game: '+d.np+' players, '+d.life+' life? This clears life, counters and the timer.'))return;
+ act('newgame=1&np='+d.np+'&track='+d.track+'&life='+d.life).then(()=>{draft=null;});}
+
+/* ---------- sheets: player, name, colour ---------- */
+function closeS(){open=-1;kind='';$('sheet').style.display='none';}
+function showS(h,keep){const st=$('sh').scrollTop;$('sh').innerHTML=h;$('sheet').style.display='block';if(keep)$('sh').scrollTop=st;}
+function sheet(i,keep){if(!S||!S.players[i])return;open=i;kind='p';const p=S.players[i];
+ let h=`<div class="row" style="justify-content:space-between"><b style="font-size:18px">${esc(p.name)}${p.out?' (out)':''}</b><button onclick="closeS()">Close</button></div>
+ <div class="row" style="justify-content:center;font-size:40px;font-weight:800">${p.life}</div>
+ <div class="row" style="justify-content:center"><button onclick="act('p=${i}&d=-5')">−5</button><button onclick="act('p=${i}&d=-1')">−1</button><button onclick="act('p=${i}&d=1')">+1</button><button onclick="act('p=${i}&d=5')">+5</button></div>
+ <div class="row"><button onclick="setMe(me==${i}?-1:${i})">${i==me?'★ This is me (tap to clear)':'This is me'}</button>
+ <button onclick="act('partner=${i}&on=${p.pt?0:1}')">Partner: ${p.pt?'On':'Off'}</button></div>
+ <div class="row"><button onclick="nameSheet(${i})">Rename</button><button onclick="colorSheet(${i})"><span class="sw" style="display:inline-block;width:14px;height:14px;background:${p.color};vertical-align:-2px;border-width:1px"></span> Colour</button>
+ <button onclick="act('p=${i}&team=${(p.tm+1)%5}')">Team ${TN[p.tm]}</button>
+ ${p.out?`<button class="go" onclick="act('p=${i}&out=0')">Bring back</button>`:`<button class="warn" onclick="if(confirm('Knock this player out?'))act('p=${i}&out=1')">Knock out</button>`}</div>
+ <div class="row">Result: ${[3,2,1,0].map(r=>`<button class="${p.r==r?'sel':''}" onclick="act('p=${i}&result=${r}')">${r?RN[r]:'None'}</button>`).join('')}</div>
+ <h3>Commander damage taken</h3>`;
+ S.players.forEach((q,s)=>{if(s==i)return;const cd=p.cmd[s]||[0,0];
+  h+=`<div class="g"><span>${esc(q.name)}</span><button onclick="act('t=${i}&s=${s}&pt=0&d=-1')">−</button><b>${cd[0]}</b><button onclick="act('t=${i}&s=${s}&pt=0&d=1')">+</button></div>`;
+  if(q.pt)h+=`<div class="g"><span>${esc(q.name)}'s partner</span><button onclick="act('t=${i}&s=${s}&pt=1&d=-1')">−</button><b>${cd[1]}</b><button onclick="act('t=${i}&s=${s}&pt=1&d=1')">+</button></div>`;});
+ h+=`<h3>Counters</h3>`;
+ p.c.forEach((v,k)=>{h+=`<div class="g"><span>${CN[k]}</span><button onclick="act('p=${i}&c=${k}&d=-1')">−</button><b>${k==7?(v?'Yes':'-'):v}</b><button onclick="act('p=${i}&c=${k}&d=1')">+</button></div>`;});
+ showS(h,keep);}
+function back(i){if(kind!='p'&&open>=0&&tab!='setup')sheet(i);else closeS();}
+function nameSheet(i){open=i;kind='n';const p=S.players[i];
+ const go=()=>`(function(){const v=$('nmi').value.trim();if(v)act('p=${i}&name='+encodeURIComponent(v)).then(()=>back(${i}));})()`;
+ let h=`<div class="row" style="justify-content:space-between"><b style="font-size:18px">Name for seat ${i+1}</b><button onclick="back(${i})">Back</button></div>
+ <div class="row"><input id="nmi" maxlength="15" value="${esc(p.name)}" style="flex:1"><button class="go" onclick="${go()}">Save</button></div>`;
+ const nm=(LI&&LI.names)||[];
+ if(nm.length)h+='<h3>Saved names</h3><div class="row">'+nm.map(n=>`<button onclick="act('p=${i}&name='+encodeURIComponent(${JSON.stringify(n).replace(/"/g,'&quot;')})).then(()=>back(${i}))">${esc(n)}</button>`).join('')+'</div>';
+ showS(h);if(!LI)lists().then(()=>{if(kind=='n'&&open==i){const v=$('nmi').value;nameSheet(i);$('nmi').value=v;}});}
+function colorSheet(i){open=i;kind='c';const p=S.players[i];
+ let h=`<div class="row" style="justify-content:space-between"><b style="font-size:18px">Colour for ${esc(p.name)}</b><button onclick="back(${i})">Back</button></div>
+ <div class="row"><button class="${p.ci<0&&!p.lc?'sel':''}" onclick="act('p=${i}&color=-1').then(()=>back(${i}))">Seat default</button>
+ <button class="${p.lc?'sel':''}" onclick="act('p=${i}&color=-2').then(()=>back(${i}))">Life colour</button></div>`;
+ if(LI){h+='<div class="pal">'+LI.pal.map((c,k)=>`<button class="${p.ci==k?'sel':''}" style="background:${c[1]}" onclick="act('p=${i}&color=${k}').then(()=>back(${i}))">${esc(c[0])}</button>`).join('')+'</div>';
+  const made=LI.pal.map((c,k)=>[c,k]).filter(x=>x[0][2]);
+  if(made.length)h+='<h3>Your colours</h3><div class="row">'+made.map(([c,k])=>`<button style="background:${c[1]};text-shadow:0 0 3px #000" onclick="delColor(${i},${k})">${esc(c[0])} ✕</button>`).join('')+'</div>';
+  h+=`<h3>New colour</h3><div class="row"><input type="range" min="0" max="350" step="10" value="${HU}" style="flex:1" oninput="HU=+this.value;$('nsw').style.background=hsv(HU,SH)"><span id="nsw" class="sw" style="display:inline-block;background:${hsv(HU,SH)}"></span></div>
+  <div class="row">${SHD.map((d,k)=>`<button class="${SH==k?'sel':''}" onclick="SH=${k};colorSheet(${i})">${d[0]}</button>`).join('')}
+  <button class="go" onclick="newColor(${i})">Save &amp; use</button></div>
+  <p class="hint" style="text-align:left;margin:2px 0" id="ncres">Up to 8 of your own colours.</p>`;}
+ else{h+='<p class="hint">Loading colours…</p>';lists().then(()=>{if(kind=='c'&&open==i)colorSheet(i);});}
+ showS(h,true);}
+/* same shades and maths as the display's colour maker */
+const SHD=[['Vivid',90,95],['Pastel',45,100],['Deep',100,60]];
+function hsv(hue,k){const s=SHD[k][1],v=SHD[k][2],h=((hue%360)+360)%360,reg=Math.floor(h/60),rem=Math.floor((h%60)*255/60),vv=Math.floor(v*255/100);
+ const p=Math.floor(vv*(100-s)/100),q=Math.floor(vv*(100-Math.floor(s*rem/255))/100),t=Math.floor(vv*(100-Math.floor(s*(255-rem)/255))/100);
+ const c=[[vv,t,p],[q,vv,p],[p,vv,t],[p,q,vv],[t,p,vv],[vv,p,q]][Math.min(reg,5)];
+ return '#'+c.map(x=>x.toString(16).padStart(2,'0')).join('');}
+function newColor(i){fetch('/act?p='+i+'&newcolor='+HU+'&shade='+SH).then(r=>r.json()).then(j=>{
+ if(j.text=='full'){$('ncres').textContent='8 colours saved already: delete one above first.';return;}
+ lists().then(()=>{load();back(i);});});}
+function delColor(i,k){if(!confirm('Delete this colour? Players using it go back to their seat colour.'))return;
+ fetch('/act?delcolor='+k).then(()=>lists()).then(()=>{load();colorSheet(i);});}
+
+/* ---------- main loop ---------- */
+function draw(){document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==tab));
+ ['table','me','game','tools','setup'].forEach(t=>$('p-'+t).style.display=t==tab?'block':'none');
+ $('p-turn').style.display=(tab=='table'||tab=='me')?'block':'none';
+ $('pz').textContent=S.paused?'Resume':'Pause';$('trk').textContent='Turn Tracker: '+(S.tracker?'ON':'OFF');
+ if(tab=='table')drawTable();else if(tab=='me')drawMe();else if(tab=='game')drawGame();else if(tab=='setup')drawSetup();
+ if(open>=0&&kind=='p')sheet(open,true);}
+function load(){if(busy)return;busy=true;fetch('/state').then(r=>r.json()).then(s=>{busy=false;S=s;if(me>=S.players.length)me=-1;
+ const a=document.activeElement;if(a&&a.tagName=='INPUT')return;draw();}).catch(()=>{busy=false;});}
+function chart(){Promise.all([fetch('/chart').then(r=>r.json()),fetch('/state').then(r=>r.json())]).then(([c,s])=>{
+ const cv=$('cv'),x=cv.getContext('2d'),W=cv.width,H=cv.height,N=40,n=s.players.length;let span=60000;
+ c.ev.forEach(e=>{if(e[0]<n)span=Math.max(span,e[2]);});
+ let lines=[],mn=1e9,mx=-1e9;
+ for(let p=0;p<n;p++){let pts=[];for(let k=0;k<N;k++){const before=span*(N-1-k)/(N-1);let life=s.players[p].life;
+  for(const e of c.ev){if(e[2]<=before){if(e[0]==p)life-=e[1];}else break;}pts.push(life);mn=Math.min(mn,life);mx=Math.max(mx,life);}lines.push(pts);}
+ if(mx-mn<10){const m=(mx+mn)/2;mn=m-5;mx=m+5;}mn-=2;mx+=2;
+ x.clearRect(0,0,W,H);x.strokeStyle='#333';x.lineWidth=1;for(let g=0;g<=4;g++){const y=H*g/4;x.beginPath();x.moveTo(0,y);x.lineTo(W,y);x.stroke();}
+ x.fillStyle='#888';x.font='20px sans-serif';x.fillText(Math.round(mx),4,20);x.fillText(Math.round(mn),4,H-6);
+ lines.forEach((pts,p)=>{x.strokeStyle=s.players[p].color;x.lineWidth=4;x.beginPath();pts.forEach((v,k)=>{const X=W*k/(N-1),Y=H-(v-mn)/(mx-mn)*H;k?x.lineTo(X,Y):x.moveTo(X,Y);});x.stroke();});
+ $('leg').innerHTML=s.players.map(p=>`<span style="color:${p.color}">■ ${esc(p.name)} ${p.life}</span>`).join('')+`<span style="opacity:.6">last ${Math.ceil(span/60000)} min</span>`;});}
+addEventListener('resize',()=>S&&draw());
+if(!['table','me','game','tools','setup'].includes(tab))tab='table';
+drawMana();load();setTab(tab);setInterval(load,1000);setInterval(()=>{if(tab=='tools')plane();},5000);
+</script></body></html>)HTML";
+
+#endif

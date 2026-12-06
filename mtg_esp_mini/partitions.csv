@@ -1,0 +1,6 @@
+# ESP32-C3 SuperMini (4 MB flash). NVS (saved game and settings) is a bit
+# bigger than the usual 20 KB, so the saved game always has room to be
+# rewritten; then one app partition at 0x10000 (where -update.bin goes).
+# Name,   Type, SubType, Offset,  Size, Flags
+nvs,      data, nvs,     0x9000,  0x7000,
+factory,  app,  factory, 0x10000, 0x3F0000,

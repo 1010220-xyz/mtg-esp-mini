@@ -1,0 +1,196 @@
+/* MTG-ESP Mini: the game itself (life, commander damage, counters,
+   turns, results, colours, planechase). No Arduino code in here, so the
+   same file also runs on a PC for testing (see test/).
+
+   The rules follow MTG-ESP (knobby) so the phone page behaves the same
+   on both. */
+#ifndef MINI_GAME_H
+#define MINI_GAME_H
+
+#include <stdint.h>
+#include <stdbool.h>
+
+#define MAX_PLAYERS 8
+#define NAME_LEN 16              /* 15 bytes + end */
+#define LIFE_MIN -999
+#define LIFE_MAX 999
+#define COUNTER_COUNT 8          /* see counter names on the phone page */
+#define COUNTER_POISON 2
+#define COUNTER_ENERGY 4         /* energy and later: 0..255 */
+#define COUNTER_BLESSING 7       /* City's Blessing: 0 or 1 */
+#define LOG_MAX 256
+#define SAVED_NAMES 16
+#define CREATED_COLOR_MAX 8
+#define BUILTIN_COLORS 18
+#define STATS_MAX 40
+#define TEAM_COUNT 4
+#define CLOCK_CHOICES 7
+
+enum { EVT_LIFE = 0, EVT_CMD = 1, EVT_COUNTER = 2 };
+enum { RESULT_NONE = 0, RESULT_ELIMINATED, RESULT_SCOOPED, RESULT_WON };
+
+/* Supplied by the platform (the .ino on the board, test/ on a PC). */
+uint32_t plat_ms(void);          /* milliseconds since start */
+uint32_t plat_random(void);      /* random 32 bits */
+
+/* ---------- saved settings and lists (kept across games) ---------- */
+typedef struct {
+    char name[NAME_LEN];
+    uint16_t wins, eliminated, scooped, reserved;
+} user_stat_t;
+
+typedef struct {
+    uint16_t magic, version;
+    uint8_t num_players;         /* 1..8 */
+    uint8_t clock_choice;        /* index into game_clock_minutes */
+    uint8_t auto_eliminate;      /* out at 0 life / 21 commander / 10 poison */
+    uint8_t random_first;        /* random first player on a new game */
+    uint8_t turn_tracker;
+    uint8_t spare[3];
+    int16_t start_life;
+    int16_t spare2;
+    char saved_names[SAVED_NAMES][NAME_LEN];   /* most recent first */
+    int8_t saved_name_colors[SAVED_NAMES];     /* palette index, -1 none */
+    uint8_t created_count;
+    uint8_t spare3[3];
+    uint32_t created_colors[CREATED_COLOR_MAX];  /* 0xRRGGBB */
+    uint16_t stats_count, spare4;
+    user_stat_t stats[STATS_MAX];
+} settings_t;
+
+/* ---------- the game in progress ---------- */
+typedef struct {
+    uint32_t ts;                 /* plat_ms() when it happened */
+    int8_t player;
+    int8_t source;               /* commander damage: source seat (+8 = partner); counter: type */
+    uint8_t type;                /* EVT_* */
+    int16_t delta;               /* life change (commander damage: negative) */
+} log_entry_t;
+
+typedef struct {
+    uint8_t valid, type;
+    int8_t source;
+    int16_t delta;
+} elim_action_t;
+
+typedef struct {
+    int8_t player;
+    int16_t turn;
+    uint32_t this_ms, round_ms;
+} pass_undo_t;
+
+typedef struct {
+    uint16_t magic, version;
+    /* seats */
+    char names[MAX_PLAYERS][NAME_LEN];
+    int16_t life[MAX_PLAYERS];
+    int16_t counters[MAX_PLAYERS][COUNTER_COUNT];
+    int16_t cmd[MAX_PLAYERS][MAX_PLAYERS];          /* [source][target] */
+    int16_t cmd_partner[MAX_PLAYERS][MAX_PLAYERS];
+    uint8_t partner[MAX_PLAYERS];
+    uint8_t out[MAX_PLAYERS];
+    uint8_t out_manual[MAX_PLAYERS];
+    elim_action_t elim[MAX_PLAYERS];
+    uint8_t team[MAX_PLAYERS];                     /* 0 none, 1..4 = A..D */
+    int8_t color_index[MAX_PLAYERS];               /* palette (or seat colour) */
+    uint8_t color_override[MAX_PLAYERS];
+    uint8_t color_life[MAX_PLAYERS];
+    uint8_t result[MAX_PLAYERS];
+    uint8_t result_auto[MAX_PLAYERS];
+    char result_name[MAX_PLAYERS][NAME_LEN];
+    /* table */
+    int8_t monarch, initiative, day_night, spare;
+    /* turn timer and Turn Tracker */
+    int16_t turn;                /* 0 = off */
+    int8_t active;               /* whose turn (-1 = not tracking) */
+    int8_t round_start;
+    uint8_t timer_on, paused, spare2[2];
+    uint32_t game_ms_base;       /* game clock up to game_started */
+    uint32_t game_started;       /* plat_ms() the game clock last (re)started */
+    uint32_t turn_started;       /* plat_ms() the current turn started */
+    uint32_t paused_this_ms;
+    uint32_t round_game_ms;      /* game clock when this round began */
+    uint32_t player_ms[MAX_PLAYERS];
+    pass_undo_t pass_undo[8];
+    int8_t pass_undo_n, spare3[3];
+    /* life log: life chart and undo */
+    int16_t log_count, log_head;
+    log_entry_t log[LOG_MAX];
+    /* planechase */
+    uint8_t deck[86];
+    int16_t deck_n;
+    int16_t in_play[2];
+    int16_t plane_counters;
+    uint8_t aether, spare4;
+    int16_t rolls_this_turn;
+    int32_t rolls_turn_key;
+    int16_t tunnel[5];
+    int16_t tunnel_n;
+    char plane_status[160];
+} game_t;
+
+extern settings_t cfg;
+extern game_t gs;
+extern const int game_clock_minutes[CLOCK_CHOICES];
+
+/* ---------- start-up / saving ---------- */
+void game_defaults(void);                 /* fresh settings and game */
+bool game_settings_load(const void *buf, uint32_t len);
+bool game_load(const void *buf, uint32_t len);   /* restores clocks/log ages */
+void game_save_image(game_t *out);        /* copy with times turned into ages */
+extern volatile bool game_dirty, settings_dirty;
+
+/* ---------- game ---------- */
+int  game_players(void);
+void game_new(int players, int life);     /* setup change or plain restart */
+void life_change(int p, int delta);
+void group_change(int mode, int me, int delta);   /* 0 opponents, 1 all but me, 2 all */
+void cmd_damage(int source, int target, bool partner, int delta);
+void counter_change(int p, int type, int delta);
+bool undo_last_life(void);
+void set_partner(int p, bool on);
+void knock_out(int p);
+void bring_back(int p);
+void set_result(int p, int result);
+void set_team(int p, int team);
+void set_monarch(int p);
+void set_initiative(int p);
+void set_day_night(int v);
+void rename_seat(int p, const char *name);
+void shuffle_seats(void);
+
+/* ---------- turns ---------- */
+uint32_t game_ms(void);
+uint32_t this_turn_ms(void);
+uint32_t round_ms(void);
+uint32_t player_total_ms(int p);
+void timer_start(void);                   /* "Start timer" */
+void timer_stop(void);
+void timer_pause_toggle(void);
+void pass_turn(void);
+void next_round(void);
+void undo_pass(void);
+void tracker_enable(bool on);
+int  random_first_player(void);           /* -1 if nobody is left */
+
+/* ---------- colours ---------- */
+uint32_t seat_color(int p);               /* 0xRRGGBB shown for the seat */
+uint32_t text_color_for(uint32_t bg);
+int  palette_count(void);
+uint32_t palette_color(int i);
+const char *palette_name(int i);          /* static buffer for made colours */
+bool palette_is_created(int i);
+void set_seat_color(int p, int choice);   /* -1 seat default, -2 life colour, else palette */
+int  create_color(int p, int hue, int shade);   /* palette index, -1 if full */
+bool delete_color(int i);
+
+/* ---------- stats ---------- */
+const user_stat_t *stats_sorted(int i);
+
+/* ---------- planechase ---------- */
+void planes_ensure(void);
+void planes_op(const char *op, int arg);  /* new roll walk bottom ctr ctr0 cost0 pick */
+int  planes_roll_cost(void);
+bool planes_stairs_pending(void);
+
+#endif
