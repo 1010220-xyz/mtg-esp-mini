@@ -54,6 +54,16 @@ def main():
                 pg.click("nav button[data-t=%s]" % t)
                 pg.wait_for_timeout(300)
 
+            # Seat order for every table size: seat 1 top left, then clockwise
+            import math
+            lay = pg.evaluate("L")
+            for n in range(1, 9):
+                r = lay[str(n)]
+                assert len(r) == n and r[0][0] == 0 and r[0][1] == 0, (n, r[0])
+                ang = [math.atan2((t[1] + t[3] / 2) - 120, (t[0] + t[2] / 2) - 160) for t in r]
+                ang = [(a - ang[0]) % (2 * math.pi) for a in ang]   # clockwise on screen = angle going up
+                assert ang == sorted(ang), (n, r)
+
             # Table: minus on seat 1, then the seat's sheet
             assert pg.locator("#tbl .t").count() == 4
             pg.locator("#tbl .t").nth(0).locator("button.pm").first.click()

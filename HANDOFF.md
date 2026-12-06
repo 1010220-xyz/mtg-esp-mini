@@ -23,6 +23,9 @@ Builds so far:
 - 0.1.0: first build (2026-12-06), flashed, hotspot + home Wi-Fi worked.
 - 0.1.03: strongest-access-point Wi-Fi, BOOT logs on press, seating
   screen, board pulls updates straight from GitHub Releases.
+  Seat numbering: seat 1 top left, then clockwise (table and seating map;
+  `L` in page.h, checked for 1-8 players in test_page.py). Differs from
+  MTG-ESP's layout, which follows the CrowPanel screen.
 
 Status (2026-12-06): the first **Build Firmware** run passed (run
 47619090182): no compiler warnings, firmware 1,303,195 bytes (66% of one
