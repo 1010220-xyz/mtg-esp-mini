@@ -16,14 +16,18 @@ It's small and cheap enough to keep in a deck box or give away.
 
 ## First install
 
-1. Download the newest `mtg-esp-mini-vX.Y.Z-full.bin` (from Releases, or
-   from the artifact of a **Build Firmware** run under Actions).
-2. Plug the board into a computer and open <https://web.esphome.io> in
-   Chrome or Edge.
-3. Click **Connect**, pick the board's port, then **Install** and choose the
-   `-full.bin` file. It is written at 0x0 and erases anything saved.
-   If the board isn't found, hold **BOOT**, tap **RESET**, release
-   **BOOT**, and try again.
+The easiest way is the web installer:
+**<https://1010220-xyz.github.io/mtg-esp-mini/>**
+
+1. Use Chrome or Edge on a computer.
+2. Plug the board in and click **Install**.
+
+If the board isn't found, hold **BOOT**, tap **RESET**, release **BOOT**,
+and try again.
+
+You can also flash `mtg-esp-mini-vX.Y.Z-full.bin` at 0x0 with any ESP flasher,
+for example <https://web.esphome.io>. This erases anything saved on the
+board.
 
 ## Playing
 
@@ -65,11 +69,27 @@ cleanly at low power, so the board starts at 8.5 dBm. If phones still
 can't join, try a lower setting (or a higher one) under
 **Wi-Fi → Transmit power**.
 
-## Updating
+## Updating (no cable)
 
-Flash `mtg-esp-mini-vX.Y.Z-update.bin` at **0x10000** (for example with
-<https://espressif.github.io/esptool-js/>). This keeps the saved game,
-names and settings. The `-full.bin` file erases them.
+On the phone page, go to **Setup → Firmware updates → Check for updates**.
+The game, names and settings are kept.
+
+1. If the board is on home Wi-Fi, it downloads the update from GitHub
+   itself.
+2. If it isn't, the phone downloads the update and sends it to the board.
+   This works when the phone still has internet over mobile data while
+   it's on the board's hotspot.
+3. If neither can reach GitHub, the page links to the download. Save the
+   `-update.bin` file on a phone with internet, come back to the board's
+   Wi-Fi, and pick the file.
+
+The new version goes into a second slot, and the board switches over only
+once the whole file is in and checks out. A cut connection or a power cut
+leaves the old version running.
+
+Over USB, use the `-full.bin` file. It erases saved data. After a board
+has updated itself, writing `-update.bin` at 0x10000 over USB may not take
+effect, because the board may be running from its second slot.
 
 ## Differences from MTG-ESP
 
@@ -86,7 +106,10 @@ mtg_esp_mini/mtg_esp_mini.ino   board code: Wi-Fi, web server, saving, LED, butt
 mtg_esp_mini/game.cpp/.h        the game rules (no Arduino code)
 mtg_esp_mini/api.cpp/.h         the phone page's requests (no Arduino code)
 mtg_esp_mini/page.h             the phone page
+mtg_esp_mini/ota.cpp/.h         updates over Wi-Fi
+mtg_esp_mini/certs.h            root certificates for GitHub (tools/make_certs.py)
 mtg_esp_mini/planes.c/.h        Planechase cards
+web/index.html                  the web installer page (GitHub Pages)
 test/                           runs the game code and page on a PC
 ```
 
@@ -99,7 +122,12 @@ python3 test/test_page.py       # phone page in headless Chrome (needs playwrigh
 python3 test/serve.py           # try the page yourself at http://localhost:8080
 ```
 
-To build the firmware, run **Actions → Build Firmware**. To build locally:
+To build the firmware, run **Actions → Build Firmware**. To release, set
+`MINI_VERSION` in `mtg_esp_mini/version.h`, commit, then
+`git tag vX.Y.Z && git push origin vX.Y.Z`. The **Release** workflow
+builds the firmware, makes the GitHub Release and updates the Pages site
+(`latest.json`, the files, the installer). First time only: under
+**Settings → Pages**, set Source to **GitHub Actions**. To build locally:
 `arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc mtg_esp_mini`
 (ESP32 core 3.3.13).
 

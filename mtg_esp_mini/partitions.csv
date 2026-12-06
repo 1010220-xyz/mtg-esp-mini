@@ -1,6 +1,11 @@
-# ESP32-C3 SuperMini (4 MB flash). NVS (saved game and settings) is a bit
-# bigger than the usual 20 KB, so the saved game always has room to be
-# rewritten; then one app partition at 0x10000 (where -update.bin goes).
-# Name,   Type, SubType, Offset,  Size, Flags
-nvs,      data, nvs,     0x9000,  0x7000,
-factory,  app,  factory, 0x10000, 0x3F0000,
+# ESP32-C3 SuperMini (4 MB flash), with two app slots for updates over
+# Wi-Fi: a new version is written to the other slot while this one runs,
+# and the board switches only once it's complete and checked.
+# otadata must stay at 0xE000: the ESP32 tools always write its start
+# value there (in -full.bin and on USB uploads).
+# Name,   Type, SubType, Offset,   Size, Flags
+nvs,      data, nvs,     0x9000,   0x5000,
+otadata,  data, ota,     0xe000,   0x2000,
+app0,     app,  ota_0,   0x10000,  0x1E0000,
+app1,     app,  ota_1,   0x1F0000, 0x1E0000,
+coredump, data, coredump,0x3D0000, 0x10000,

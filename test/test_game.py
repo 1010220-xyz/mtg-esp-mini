@@ -351,6 +351,14 @@ def json_is_valid_everywhere(h):
     assert h.state()["players"][0]["name"] == 'Q"uo\\te<b>'
 
 
+@test
+def version_compare(h):
+    def vc(a, b):
+        return int(h.get("/_vcmp?a=%s&b=%s" % (a, b))[1])
+    assert vc("0.2.0", "0.1.9") == 1 and vc("v0.10.0", "0.9.0") == 1
+    assert vc("1.0.0", "v1.0.0") == 0 and vc("0.1.0", "0.1.1") == -1
+
+
 def main():
     failed = 0
     for t in tests:

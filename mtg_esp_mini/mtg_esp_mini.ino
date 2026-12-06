@@ -17,6 +17,7 @@
 #include "api.h"
 #include "page.h"
 #include "version.h"
+#include "ota.h"
 
 #define LED_PIN 8                  /* blue LED, on when the pin is low */
 #define BUTTON_PIN 9               /* BOOT button, low when pressed */
@@ -138,7 +139,7 @@ void plat_device_info(std::string &j)
   if (sta_up) j += WiFi.localIP().toString().c_str();
   j += "\",\"mdns\":\"";
   j += host_name;
-  j += "\"";
+  j += "\",\"pages\":\"" MINI_PAGES_URL "\",\"releases\":\"" MINI_RELEASES_URL "\"";
 }
 
 /* ---------- the /wifi page ---------- */
@@ -296,6 +297,17 @@ static void sta_begin(void)
   WiFi.begin(wcfg.ssid, wcfg.pass);
 }
 
+static bool is_online(void) { return sta_up; }
+
+static void led_loop(void);
+/* keeps the web server answering during a long job (firmware download) */
+static void pump_web(void)
+{
+  dns.processNextRequest();
+  server.handleClient();
+  led_loop();
+}
+
 static void wifi_start(void)
 {
   uint8_t mac[6];
@@ -319,6 +331,7 @@ static void wifi_start(void)
     WiFi.setAutoReconnect(false);            /* we retry ourselves, spaced out */
     sta_begin();
   }
+  ota_setup(server, is_online, save_now, pump_web);
   server.onNotFound(handle_any);
   server.begin();
   if (MDNS.begin(host_name)) MDNS.addService("http", "tcp", 80);
@@ -399,6 +412,7 @@ void loop()
   wifi_loop();
   button_loop();
   led_loop();
+  ota_loop();
   if (game_dirty || settings_dirty) {
     if (dirty_since == 0) dirty_since = millis() | 1;
     else if (millis() - dirty_since >= SAVE_DELAY_MS) save_now();

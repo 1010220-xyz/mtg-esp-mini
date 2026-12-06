@@ -1,0 +1,76 @@
+# Release: runs when a tag like v0.2.0 is pushed. The tag must match
+# MINI_VERSION in mtg_esp_mini/version.h.
+#   git tag v0.2.0 && git push origin v0.2.0
+# 1. builds the firmware (build-firmware.yml)
+# 2. makes a GitHub Release with the .bin files
+# 3. publishes the GitHub Pages site: latest.json (where boards and
+#    phones look for updates), the .bin files and the web installer.
+# One-time setup: Settings > Pages > Source: "GitHub Actions".
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Tag matches version.h
+        run: |
+          ver=$(sed -n 's/^#define MINI_VERSION "\(.*\)"/\1/p' mtg_esp_mini/version.h)
+          if [ "v$ver" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME but version.h says $ver"
+            exit 1
+          fi
+
+  build:
+    needs: check
+    uses: ./.github/workflows/build-firmware.yml
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mtg-esp-mini-*
+          merge-multiple: true
+          path: dist
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.bin --repo "$GITHUB_REPOSITORY" \
+            --title "MTG-ESP Mini $GITHUB_REF_NAME" --generate-notes
+
+  pages:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mtg-esp-mini-*
+          merge-multiple: true
+          path: dist
+      - name: Build the site
+        run: python3 tools/make_site.py "${GITHUB_REF_NAME#v}" dist "$GITHUB_REPOSITORY" site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

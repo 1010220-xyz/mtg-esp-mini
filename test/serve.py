@@ -25,7 +25,28 @@ def ask(path):
 
 
 class H(BaseHTTPRequestHandler):
+    def send_body(self, code, ctype, body):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):  # noqa: N802
+        # firmware upload: accepted like the board does, then "restarts"
+        # on version 0.2.0
+        if self.path == "/ota/upload":
+            n = int(self.headers.get("Content-Length", 0))
+            data = self.rfile.read(n)
+            if b"update.bin" in data and n > 200:
+                ask("/_setver?v=0.2.0")
+                return self.send_body(200, "text/plain", b"ok")
+            return self.send_body(400, "text/plain", b"no file received")
+        self.send_body(404, "text/plain", b"")
+
     def do_GET(self):  # noqa: N802
+        if self.path == "/ota/check":   # the test board is never on home Wi-Fi
+            return self.send_body(200, "application/json", b'{"cur":"0.1.0","online":false}')
         code, ctype, body = ask(self.path)
         if code == 404:                 # like the board: anything else goes to the table
             self.send_response(302)

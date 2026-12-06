@@ -23,8 +23,9 @@ Done and tested on a PC:
 - Saving: settings (`cfg`), game (`game`) and Wi-Fi (`wifi`) in NVS
   namespace `mtgmini`, about 2 s after a change. Clocks and the life log
   carry over a restart.
-- `test/test_game.py`: 19 rule tests. `test/test_page.py`: clicks through
-  every tab in headless Chrome at 390x844 with no JS errors.
+- `test/test_game.py`: 20 rule tests. `test/test_page.py`: clicks through
+  every tab in headless Chrome at 390x844 with no JS errors, plus the
+  phone-download update path and the file-picker path (GitHub faked).
 
 Board code (`mtg_esp_mini.ino`, which only compiles for the board):
 - The hotspot `MTG-Mini-XXXX` is always on (password `knobby1234`,
@@ -37,11 +38,31 @@ Board code (`mtg_esp_mini.ino`, which only compiles for the board):
 - LED GPIO8 (active low): 1 flash every 3 s, 2 on home Wi-Fi, a blink per
   tap. BOOT GPIO9: hold 5 s to reset the Wi-Fi settings; short press logs
   status.
-- Partitions: NVS 28 KB at 0x9000, then a single app at 0x10000. No OTA.
+- Partitions: NVS 20 KB at 0x9000, otadata at 0xE000 (it has to be there:
+  the ESP32 tools write its start value at 0xE000), two app slots of
+  1.875 MB each, and a coredump area.
+
+Updates over Wi-Fi (`ota.cpp`, Setup → Firmware updates on the page):
+- Order: the board pulls from GitHub Pages `latest.json` when it's on home
+  Wi-Fi. Otherwise the phone fetches `latest.json` and the `.bin` from
+  Pages (CORS is fine) and POSTs it to `/ota/upload`. If that fails too, the
+  page shows a link to Releases plus a file picker.
+- TLS: `certs.h` holds 10 root CAs (DigiCert G2/G3, USERTrust, Sectigo,
+  ISRG, GTS). If GitHub changes CA and the board can't connect, the phone
+  path still works. Regenerate with `tools/make_certs.py`.
+- Rollback: `verifyRollbackLater()` keeps the new version on trial until it
+  has run for 60 s. This only works if the core's C3 build has
+  `CONFIG_APP_ROLLBACK_ENABLE` (not checked yet). Without it, a version that
+  boots but crashes would not roll back. Incomplete or corrupt downloads are
+  always rejected.
+- Release: tag `vX.Y.Z` (it must match version.h). release.yml builds, makes
+  the GitHub Release and deploys Pages (installer, manifest.json,
+  latest.json, bins). One-time: Settings → Pages → Source: GitHub Actions.
+- Repo and Pages URLs are in `version.h` (MINI_REPO_OWNER/NAME).
 
 ## Build
 
-- Actions → **Build Firmware** (manual) gives `-update.bin` (0x10000) and
+- Actions → **Build Firmware** (manual) gives `-update.bin` (phone-page updates) and
   `-full.bin` (0x0).
 - FQBN `esp32:esp32:esp32c3:CDCOnBoot=cdc`, core 3.3.13, arduino-cli 1.3.1.
 - The **Tests** workflow runs the PC tests on every push.
@@ -59,12 +80,13 @@ Board code (`mtg_esp_mini.ino`, which only compiles for the board):
    every second?
 6. Does the game survive a power cut (unplug right after a change, then
    wait 3 s)?
+7. Updates: board pull on home Wi-Fi (does TLS to *.github.io work?), the
+   phone path on the hotspot, and the file picker. After an update, does
+   the serial log say "new version confirmed" after a minute (rollback
+   enabled)?
 
 ## Ideas / open
 
-- Web installer (ESP Web Tools on GitHub Pages) so friends can install it
-  from Chrome with one click.
-- Firmware update from the phone page (needs an OTA partition layout).
 - A setting to turn the hotspot off once home Wi-Fi works.
 - Same fix needed upstream: on MTG-ESP's page, typing a name before the
   saved-names list loads got wiped. This page fixes it in `nameSheet`.

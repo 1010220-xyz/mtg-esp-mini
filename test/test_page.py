@@ -36,7 +36,9 @@ def main():
             b = pw.chromium.launch(executable_path=CHROME if os.path.exists(CHROME) else None)
             pg = b.new_page(viewport={"width": 390, "height": 844})
             pg.on("pageerror", lambda e: errors.append("page error: %s" % e))
-            pg.on("console", lambda m: m.type == "error" and errors.append("console: %s" % m.text))
+            # (net::ERR_FAILED: the test blocking GitHub on purpose)
+            pg.on("console", lambda m: m.type == "error" and "net::ERR_FAILED" not in m.text
+                  and errors.append("console: %s" % m.text))
             pg.on("dialog", lambda d: d.accept("1") if d.type == "prompt" else d.accept())
             pg.goto(URL + "/")
             pg.wait_for_selector("#tbl .t")
@@ -59,6 +61,8 @@ def main():
             pg.locator("#tbl .t").nth(1).click()
             pg.wait_for_selector("#sheet", state="visible")
             pg.click("#sh button:has-text('Rename')")
+            pg.wait_for_function("LI !== null")      # the sheet redraws once the saved names arrive
+            pg.wait_for_timeout(200)
             pg.fill("#nmi", "Ann")
             pg.click("#sh button:has-text('Save')")
             pg.wait_for_timeout(400)
@@ -118,6 +122,42 @@ def main():
             pg.wait_for_timeout(300)
             assert pg.locator("#tbl .t").count() == 6
             shot("8-six")
+
+            # Firmware update, the device offline: this phone fetches it
+            tab("setup")
+            def fake_github(route):
+                if route.request.url.endswith("latest.json"):
+                    route.fulfill(status=200, content_type="application/json",
+                                  headers={"Access-Control-Allow-Origin": "*"},
+                                  body='{"version":"0.2.0","update":"mtg-esp-mini-v0.2.0-update.bin"}')
+                else:
+                    route.fulfill(status=200, content_type="application/octet-stream",
+                                  headers={"Access-Control-Allow-Origin": "*"}, body=b"\xe9" * 4096)
+            pg.route("https://test.github.io/**", fake_github)
+            pg.click("#p-ota button:has-text('Check for updates')")
+            pg.wait_for_selector("#ota:has-text('Version 0.2.0 is available')")
+            shot("9-update-offer")
+            pg.click("#ota button:has-text('Install')")
+            pg.wait_for_selector("#ota:has-text('now running version 0.2.0')", timeout=15000)
+            pg.unroute("https://test.github.io/**")
+
+            # Nobody can reach GitHub: link plus file picker
+            get("/_setver?v=0.1.0")
+            tab("table")
+            tab("setup")
+            pg.wait_for_timeout(500)
+            pg.route("https://test.github.io/**", lambda r: r.abort())
+            pg.click("#p-ota button:has-text('Check for updates')")
+            pg.wait_for_selector("#ota input[type=file]")
+            assert "downloads page" in pg.inner_text("#ota")
+            shot("10-update-manual")
+            pg.wait_for_timeout(1500)          # redraws must not remove the picker
+            fw = os.path.join(HERE, "fake-update.bin")
+            with open(fw, "wb") as f:
+                f.write(b"\xe9" * 4096)
+            pg.set_input_files("#ota input[type=file]", fw)
+            pg.wait_for_selector("#ota:has-text('now running version 0.2.0')", timeout=15000)
+            os.remove(fw)                      # (only now: the browser reads it while sending)
             b.close()
     finally:
         srv.terminate()

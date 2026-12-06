@@ -17,6 +17,9 @@ int api_handle(const std::string &path, const api_args_t &args, std::string &bod
 /* Adds a JSON string (quoted, escaped). */
 void json_str(std::string &j, const char *t);
 
+/* Compares versions like "0.10.2" (a leading v is ignored): <0, 0, >0. */
+int version_cmp(const char *a, const char *b);
+
 /* Supplied by the platform: Wi-Fi status lines for Setup > Device. */
 void plat_device_info(std::string &json);   /* adds ,"key":value pairs */
 extern bool api_restart_requested;          /* Setup > Restart */

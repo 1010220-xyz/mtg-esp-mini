@@ -5,6 +5,8 @@
      /_tick?ms=N     move the clock forward N ms
      /_reboot        save, wipe memory, load again (like a power cycle)
      /_seed?v=N      seed the random numbers
+     /_setver?v=X    the firmware version the page sees
+     /_vcmp?a=X&b=Y  version_cmp(X, Y)
      /              the phone page */
 #include "../mtg_esp_mini/game.h"
 #include "../mtg_esp_mini/api.h"
@@ -25,9 +27,12 @@ uint32_t plat_random(void)
     return rnd_state;
 }
 
+static std::string fw_version = "0.1.0";
+
 void plat_device_info(std::string &j)
 {
-    j += ",\"ver\":\"test\",\"hotspot\":\"MTG-Mini-TEST\",\"home\":\"\",\"ip\":\"\",\"mdns\":\"mtg-mini-test\"";
+    j += ",\"ver\":\"" + fw_version + "\",\"hotspot\":\"MTG-Mini-TEST\",\"home\":\"\",\"ip\":\"\",\"mdns\":\"mtg-mini-test\"";
+    j += ",\"pages\":\"https://test.github.io/mtg-esp-mini/\",\"releases\":\"https://github.com/test/mtg-esp-mini/releases/latest\"";
 }
 
 static std::string url_decode(const std::string &s)
@@ -77,6 +82,8 @@ int main()
         std::string body, type;
         if (path == "/" ) { reply(200, "text/html", PAGE); continue; }
         if (path == "/_tick") { fake_ms += (uint32_t)atol(args.empty() ? "0" : args[0].second.c_str()); reply(200, "text/plain", "ok"); continue; }
+        if (path == "/_setver") { fw_version = args[0].second; reply(200, "text/plain", "ok"); continue; }
+        if (path == "/_vcmp") { char b[8]; snprintf(b, sizeof(b), "%d", version_cmp(args[0].second.c_str(), args[1].second.c_str())); reply(200, "text/plain", b); continue; }
         if (path == "/_seed") { rnd_state = (uint32_t)atol(args[0].second.c_str()); reply(200, "text/plain", "ok"); continue; }
         if (path == "/_reboot") {
             static game_t img;

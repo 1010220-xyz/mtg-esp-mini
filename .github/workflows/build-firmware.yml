@@ -1,13 +1,15 @@
 # Manual firmware build. Runs only when started by hand:
 #   GitHub > Actions > "Build Firmware" > Run workflow
-# The two files land as a downloadable artifact on the run page:
-#   -update.bin: flash at 0x10000 (keeps the saved game and settings)
-#   -full.bin:   flash at 0x0 (first install; erases saved data)
+# The files land as a downloadable artifact on the run page:
+#   -update.bin: for updates from the phone page (keeps saved data)
+#   -full.bin:   USB install at 0x0 (erases saved data)
+# A release (tag v*) is made by release.yml, which uses this build.
 
 name: Build Firmware
 
 on:
   workflow_dispatch:
+  workflow_call:          # release.yml builds through this too
 
 permissions:
   contents: read
@@ -83,6 +85,6 @@ jobs:
             echo "|---|---|"
             find dist -maxdepth 1 -name '*.bin' -printf '| %f | %s bytes |\n' | sort
             echo
-            echo "- \`-update.bin\`: flash at 0x10000 (keeps the saved game and settings)"
+            echo "- \`-update.bin\`: install from the phone page (keeps the saved game and settings)"
             echo "- \`-full.bin\`: flash at 0x0 (first install, erases saved data)"
           } >> "$GITHUB_STEP_SUMMARY"

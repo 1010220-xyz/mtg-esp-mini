@@ -58,6 +58,21 @@ static int text_reply(std::string &body, std::string &type, const std::string &t
     return 200;
 }
 
+int version_cmp(const char *a, const char *b)
+{
+    for (int k = 0; k < 3; k++) {
+        long x, y;
+        if (*a == 'v' || *a == 'V') a++;
+        if (*b == 'v' || *b == 'V') b++;
+        x = strtol(a, (char **)&a, 10);
+        y = strtol(b, (char **)&b, 10);
+        if (x != y) return x < y ? -1 : 1;
+        if (*a == '.') a++;
+        if (*b == '.') b++;
+    }
+    return 0;
+}
+
 /* Names: printable text, at most 15 bytes, not cut inside a UTF-8 letter. */
 static std::string clean_name(const std::string &in)
 {
