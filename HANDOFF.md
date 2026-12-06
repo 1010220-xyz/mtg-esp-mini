@@ -29,7 +29,10 @@ Builds so far:
   Hotspot password default is now `mini1234` (was `knobby1234`). A board
   that saved the old default switches to `mini1234` at start-up (logged);
   a password someone chose is kept.
-- 0.1.04: the update screen tells "no release on GitHub yet" (GitHub
+- 0.1.04: RELEASED 2026-12-06 with Actions → Release → Run workflow (run
+  47627107965: check, build, release, pages all green). Release v0.1.04 has
+  -update.bin (1,310,992 bytes) and -full.bin. Pages is on.
+  The update screen tells "no release on GitHub yet" (GitHub
   answered 404, board's `norelease` or the phone's 404) apart from
   "can't reach GitHub". Release workflow gets a Run workflow button.
   Plan: release 0.1.04 with Run workflow; the board on 0.1.0 should find
