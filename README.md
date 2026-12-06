@@ -34,7 +34,7 @@ board.
 1. Power the board. The blue LED flashes once every 3 seconds when it's
    ready.
 2. On a phone, join the Wi-Fi network **MTG-Mini-XXXX**. The password is
-   **knobby1234**.
+   **mini1234**.
 3. The table page usually opens by itself. If it doesn't, open
    **http://192.168.4.1**.
 
@@ -60,7 +60,7 @@ page, or `http://mtg-mini-xxxx.local`.
 - **Short press on BOOT:** prints a status line on the serial log.
 - **Hold BOOT for 5 seconds** (the LED flickers): resets the Wi-Fi settings.
   Home Wi-Fi is forgotten and the hotspot password goes back to
-  `knobby1234`, then the board restarts. The game and player list are kept.
+  `mini1234`, then the board restarts. The game and player list are kept.
 
 ### If phones can't connect
 

@@ -26,6 +26,9 @@ Builds so far:
   Seat numbering: seat 1 top left, then clockwise (table and seating map;
   `L` in page.h, checked for 1-8 players in test_page.py). Differs from
   MTG-ESP's layout, which follows the CrowPanel screen.
+  Hotspot password default is now `mini1234` (was `knobby1234`). A board
+  that saved the old default switches to `mini1234` at start-up (logged);
+  a password someone chose is kept.
 
 Status (2026-12-06): the first **Build Firmware** run passed (run
 47619090182): no compiler warnings, firmware 1,303,195 bytes (66% of one
@@ -85,7 +88,7 @@ Done and tested on a PC:
   phone-download update path and the file-picker path (GitHub faked).
 
 Board code (`mtg_esp_mini.ino`, which only compiles for the board):
-- The hotspot `MTG-Mini-XXXX` is always on (password `knobby1234`,
+- The hotspot `MTG-Mini-XXXX` is always on (password `mini1234`,
   192.168.4.1, sign-in page redirect, 8 phones max).
 - It optionally joins home Wi-Fi too (AP+STA), retrying after 5, 10, 20
   and 30 s. mDNS name: `mtg-mini-xxxx.local`.

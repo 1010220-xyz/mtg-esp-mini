@@ -21,7 +21,8 @@
 
 #define LED_PIN 8                  /* blue LED, on when the pin is low */
 #define BUTTON_PIN 9               /* BOOT button, low when pressed */
-#define DEFAULT_AP_PASS "knobby1234"
+#define DEFAULT_AP_PASS "mini1234"
+#define OLD_DEFAULT_AP_PASS "knobby1234"   /* the default before 0.1.03 */
 #define SAVE_DELAY_MS 2000         /* save this long after the first change */
 
 /* ---------- platform hooks for game.cpp ---------- */
@@ -107,6 +108,11 @@ static void load_all(void)
       wcfg.ssid[32] = wcfg.pass[64] = wcfg.ap_pass[64] = '\0';
       if (wcfg.tx >= TX_LEVELS) wcfg.tx = TX_DEFAULT;
       if (strlen(wcfg.ap_pass) < 8) strcpy(wcfg.ap_pass, DEFAULT_AP_PASS);
+      if (strcmp(wcfg.ap_pass, OLD_DEFAULT_AP_PASS) == 0) {   /* old default: move to the new one */
+        strcpy(wcfg.ap_pass, DEFAULT_AP_PASS);
+        wifi_save();
+        Serial.printf("[mini] hotspot password changed from the old default to %s\n", DEFAULT_AP_PASS);
+      }
     }
   }
   n = prefs.getBytesLength("cfg");
