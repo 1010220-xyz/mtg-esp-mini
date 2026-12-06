@@ -24,6 +24,15 @@ build that's too big for updates over Wi-Fi fails instead. Next:
 4. Once it works on the board: the user tags `v0.1.0` (pushing a tag from
    the cloud workspace is refused, so give them the command).
 
+Changes since the first build (not on a board yet, need a new build):
+- Home Wi-Fi joins the strongest access point (see item 4 below).
+- BOOT short press logs status as soon as it's pressed (before, only if
+  released within 1 s, which was easy to miss), plus home Wi-Fi signal.
+- Rollback code checks CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE as well as the
+  old name CONFIG_APP_ROLLBACK_ENABLE.
+- `latest.json: HTTP 404` on the first board is expected: Pages isn't set
+  up and there's no release yet.
+
 Notes:
 - "Node.js 20 is deprecated" warnings on actions/upload-artifact@v4 and
   setup-python@v5 are harmless (GitHub runs them on Node 24). Bump those
@@ -93,11 +102,21 @@ Updates over Wi-Fi (`ota.cpp`, Setup → Firmware updates on the page):
 ## To check on the first board
 
 1. Does it compile? Yes (2026-12-06, no warnings).
-2. Is the serial log readable on web.esphome.io (CDC on boot)?
+2. Is the serial log readable on web.esphome.io (CDC on boot)? Yes. Opening
+   the log there resets the board (rst:0x15 USB_UART_CHIP_RESET).
 3. Do phones join the hotspot at 8.5 dBm, and does the sign-in page open
-   by itself?
-4. Joining home Wi-Fi while the hotspot is on: hotspot phones drop briefly
-   when the board moves to the router's channel. Check they come back.
+   by itself? Phones join and a game was set up (2026-12-06); whether the
+   sign-in page opens by itself is not confirmed yet.
+4. Joining home Wi-Fi while the hotspot is on: works, and the page loaded
+   from the home address. Check hotspot phones come back after the board
+   moves to the router's channel.
+   Found 2026-12-06: the user's network "Smart" showed up on channel 6 and
+   channel 1 (probably a mesh or extender). Once the board joined on channel
+   1 and the page didn't load from the home address for 3 minutes, until
+   "home Wi-Fi lost (reason 200)" (beacon timeout) and a rejoin on channel 6.
+   Fix (not yet on a board): scan all channels and join the strongest access
+   point (setScanMethod/setSortMethod), and log signal and access point on
+   join. Check: does it now always join the same, strong access point?
 5. How fast does the page respond with 4 to 8 phones polling `/state`
    every second?
 6. Does the game survive a power cut (unplug right after a change, then

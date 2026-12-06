@@ -21,6 +21,12 @@
 #include "certs.h"
 #include "version.h"
 
+/* Rollback setting: newer cores call it CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE,
+   older ones CONFIG_APP_ROLLBACK_ENABLE. */
+#if defined(CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE) || defined(CONFIG_APP_ROLLBACK_ENABLE)
+#define MINI_ROLLBACK 1
+#endif
+
 static WebServer *srv;
 static bool (*is_online)(void);
 static void (*save_game)(void);
@@ -217,7 +223,7 @@ static void handle_upload_done(void)
 }
 
 /* ---------- start-up and loop ---------- */
-#ifdef CONFIG_APP_ROLLBACK_ENABLE
+#ifdef MINI_ROLLBACK
 /* After an update the new version is on trial: if it stops before
    running for a minute, the board goes back to the old one at the next
    start. (Arduino's start-up code asks this.) */
@@ -243,7 +249,7 @@ void ota_loop(void)
   static bool marked = false;
   if (!marked && millis() > 60000) {     /* a minute up and running: keep this version */
     marked = true;
-#ifdef CONFIG_APP_ROLLBACK_ENABLE
+#ifdef MINI_ROLLBACK
     esp_ota_img_states_t st;
     const esp_partition_t *run = esp_ota_get_running_partition();
     if (esp_ota_get_state_partition(run, &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY) {

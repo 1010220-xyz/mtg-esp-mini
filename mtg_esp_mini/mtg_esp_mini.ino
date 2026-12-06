@@ -272,8 +272,9 @@ static void on_wifi_event(arduino_event_id_t ev, arduino_event_info_t info)
     case ARDUINO_EVENT_WIFI_AP_STADISCONNECTED: Serial.printf("[mini] phone left the hotspot\n"); break;
     case ARDUINO_EVENT_WIFI_STA_GOT_IP:
       sta_up = true;
-      Serial.printf("[mini] on home Wi-Fi: http://%s or http://%s.local (channel %d)\n",
-                    WiFi.localIP().toString().c_str(), host_name, (int)WiFi.channel());
+      Serial.printf("[mini] on home Wi-Fi: http://%s or http://%s.local (channel %d, signal %d dBm, access point %s)\n",
+                    WiFi.localIP().toString().c_str(), host_name, (int)WiFi.channel(), (int)WiFi.RSSI(),
+                    WiFi.BSSIDstr().c_str());
       break;
     case ARDUINO_EVENT_WIFI_STA_DISCONNECTED: {
       int r = (int)info.wifi_sta_disconnected.reason;
@@ -329,6 +330,12 @@ static void wifi_start(void)
   dns.start(53, "*", WiFi.softAPIP());
   if (wcfg.ssid[0]) {
     WiFi.setAutoReconnect(false);            /* we retry ourselves, spaced out */
+    /* Look at every channel and join the strongest access point with this
+       name. The default joins the first one found (scanning up from
+       channel 1), which on a mesh or with an extender can be a far, weak
+       one that connects but passes no traffic. */
+    WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+    WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
     sta_begin();
   }
   ota_setup(server, is_online, save_now, pump_web);
@@ -373,9 +380,19 @@ static void led_loop(void)
 static void button_loop(void)
 {
   static uint32_t down_ms = 0;
-  static bool was_down = false;
+  static bool was_down = false, logged = false;
   bool down = digitalRead(BUTTON_PIN) == LOW;
-  if (down && !was_down) down_ms = millis();
+  if (down && !was_down) { down_ms = millis(); logged = false; }
+  if (down && !logged && millis() - down_ms > 30) {   /* status as soon as it's pressed */
+    logged = true;
+    Serial.printf("[mini] %s, home Wi-Fi %s%s, %d players, free memory %u\n", ap_ssid,
+                  wcfg.ssid[0] ? wcfg.ssid : "not set", sta_up ? " (up)" : "", game_players(),
+                  (unsigned)ESP.getFreeHeap());
+    if (sta_up)
+      Serial.printf("[mini] home Wi-Fi: http://%s, channel %d, signal %d dBm, access point %s\n",
+                    WiFi.localIP().toString().c_str(), (int)WiFi.channel(), (int)WiFi.RSSI(),
+                    WiFi.BSSIDstr().c_str());
+  }
   if (down && millis() - down_ms > 5000) {
     Serial.printf("[mini] BOOT held: Wi-Fi settings back to default\n");
     for (int i = 0; i < 10; i++) { led(true); delay(80); led(false); delay(80); }
@@ -384,10 +401,6 @@ static void button_loop(void)
     save_now();
     ESP.restart();
   }
-  if (!down && was_down && millis() - down_ms < 1000)
-    Serial.printf("[mini] %s, home Wi-Fi %s%s, %d players, free memory %u\n", ap_ssid,
-                  wcfg.ssid[0] ? wcfg.ssid : "not set", sta_up ? " (up)" : "", game_players(),
-                  (unsigned)ESP.getFreeHeap());
   was_down = down;
 }
 
