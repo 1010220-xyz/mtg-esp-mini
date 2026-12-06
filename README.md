@@ -108,7 +108,8 @@ effect, because the board may be running from its second slot.
   (hotspot, home Wi-Fi, firmware, restart).
 - No Table Sync with other boards, because the phones are the controllers.
 - Interplanar Tunnel: you choose the next plane on the phone.
-- The hotspot is always on, including while connected to home Wi-Fi.
+- The hotspot is on by default, including while connected to home Wi-Fi
+  (it can be set to turn off while on home Wi-Fi).
 
 ## For developers
 
