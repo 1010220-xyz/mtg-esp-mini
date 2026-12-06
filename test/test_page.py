@@ -123,6 +123,7 @@ def main():
             pg.wait_for_selector("#p-setup h3:has-text('Device')")
             assert "MTG-Mini-TEST" in pg.inner_text("#p-setup")
             assert "Shown on display" not in pg.inner_text("#p-setup")
+            assert "Chip temperature" in pg.inner_text("#p-setup") and "47 °C" in pg.inner_text("#p-setup")
             shot("7-setup")
             plus = pg.locator("#p-setup .row:has-text('Players') button:has-text('+')")
             plus.click()

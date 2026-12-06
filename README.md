@@ -49,6 +49,11 @@ a restart the board joins it **and keeps its own hotspot on**. At home,
 phones can stay on the house Wi-Fi and open the address shown on that
 page, or `http://mtg-mini-xxxx.local`.
 
+On the same page you can tick **Turn the hotspot off while on home
+Wi-Fi**. The hotspot then goes off a minute after the board joins your
+network, and comes back by itself whenever home Wi-Fi drops. A short
+press on BOOT turns it back on for 10 minutes.
+
 ### The LED and the BOOT button
 
 | LED | Meaning |
@@ -57,7 +62,9 @@ page, or `http://mtg-mini-xxxx.local`.
 | Two short flashes every 3 s | Also connected to home Wi-Fi |
 | A quick blink | A phone just changed something |
 
-- **Short press on BOOT:** prints a status line on the serial log.
+- **Short press on BOOT:** prints a status line on the serial log
+  (including the chip temperature). If the hotspot is set to turn off on
+  home Wi-Fi, it also turns the hotspot back on for 10 minutes.
 - **Hold BOOT for 5 seconds** (the LED flickers): resets the Wi-Fi settings.
   Home Wi-Fi is forgotten and the hotspot password goes back to
   `mini1234`, then the board restarts. The game and player list are kept.

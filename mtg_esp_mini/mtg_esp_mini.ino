@@ -62,6 +62,18 @@ static int sta_fails = 0;
 static uint32_t sta_try_ms = 0;
 static bool sta_trying = false;
 
+/* Hotspot off while on home Wi-Fi (an option, saved as its own key
+   "apoff" so the Wi-Fi settings format stays the same). The hotspot goes
+   off a minute after joining (time for hotspot phones to see the home
+   address) and comes back at once when home Wi-Fi drops. A short BOOT
+   press brings it back for 10 minutes. */
+#define AP_OFF_DELAY_MS 60000
+#define AP_RESCUE_MS 600000
+static bool ap_off_home = false;           /* the option */
+static bool ap_running = false;
+static uint32_t sta_up_since = 0;          /* when home Wi-Fi last came up */
+static uint32_t ap_rescue_until = 0;
+
 static uint32_t dirty_since = 0;
 static uint32_t led_flash_until = 0;
 
@@ -115,6 +127,7 @@ static void load_all(void)
       }
     }
   }
+  ap_off_home = prefs.getUChar("apoff", 0) != 0;
   n = prefs.getBytesLength("cfg");
   if (n == sizeof(settings_t)) {
     static settings_t s;
@@ -134,11 +147,26 @@ static void load_all(void)
   game_dirty = settings_dirty = false;
 }
 
+/* chip temperature in °C (the ESP32-C3's own sensor, rough: +-5 degrees) */
+static float chip_temp(void)
+{
+#if SOC_TEMP_SENSOR_SUPPORTED
+  return temperatureRead();
+#else
+  return NAN;
+#endif
+}
+
 /* ---------- Setup > Device ---------- */
 void plat_device_info(std::string &j)
 {
+  char t[24];
   j += ",\"ver\":\"" MINI_VERSION "\",\"hotspot\":";
   json_str(j, ap_ssid);
+  j += ap_running ? ",\"apon\":true" : ",\"apon\":false";
+  j += ap_off_home ? ",\"apoff\":true" : ",\"apoff\":false";
+  float c = chip_temp();
+  if (!isnan(c)) { snprintf(t, sizeof(t), ",\"temp\":%.0f", c); j += t; }
   j += ",\"home\":";
   json_str(j, wcfg.ssid);
   j += ",\"ip\":\"";
@@ -199,6 +227,8 @@ static void handle_wifi(void)
     if (ap.length()) snprintf(wcfg.ap_pass, sizeof(wcfg.ap_pass), "%s", ap.c_str());
     int tx = server.arg("tx").toInt();
     if (tx >= 0 && tx < TX_LEVELS) wcfg.tx = (uint8_t)tx;
+    ap_off_home = server.hasArg("apoff");
+    prefs.putUChar("apoff", ap_off_home ? 1 : 0);
     wifi_save();
     send_restarting(wcfg.ssid[0] ? String("Saved. Joining \"") + html_escape(wcfg.ssid) +
                     "\" after the restart. The hotspot stays on as well."
@@ -207,7 +237,8 @@ static void handle_wifi(void)
   }
 
   String h = WIFI_HEAD;
-  h += "<div class='box'>Hotspot: <b>" + html_escape(ap_ssid) + "</b> (always on)<br>";
+  h += "<div class='box'>Hotspot: <b>" + html_escape(ap_ssid) + "</b> (" +
+       (ap_off_home ? String(ap_running ? "on now, off while on home Wi-Fi" : "off while on home Wi-Fi") : String("always on")) + ")<br>";
   if (!wcfg.ssid[0]) {
     h += "Home Wi-Fi: not set up";
   } else if (sta_up) {
@@ -233,7 +264,12 @@ static void handle_wifi(void)
   for (int i = 0; i < TX_LEVELS; i++)
     h += String("<option value='") + i + "'" + (i == wcfg.tx ? " selected" : "") + ">" + tx_names[i] + " dBm" +
          (i == TX_DEFAULT ? " (default)" : "") + "</option>";
-  h += "</select><button>Save and restart</button></form>";
+  h += "</select>";
+  h += String("<label style='display:flex;gap:10px;align-items:center;opacity:1'><input type='checkbox' name='apoff' style='width:auto;margin:0'") +
+       (ap_off_home ? " checked" : "") + "> Turn the hotspot off while on home Wi-Fi</label>"
+       "<div style='font-size:13px;opacity:.7;margin-top:4px'>It goes off a minute after joining and comes back by itself "
+       "if home Wi-Fi drops. Phones then use the home address above. A short press on BOOT brings it back for 10 minutes.</div>";
+  h += "<button>Save and restart</button></form>";
   h += "<form method='get'><input type='hidden' name='scan' value='1'><button class='alt'>Look for networks</button></form>";
   if (wcfg.ssid[0])
     h += "<form method='post'><input type='hidden' name='forget' value='1'><button class='warn'>Forget home Wi-Fi</button></form>";
@@ -278,6 +314,7 @@ static void on_wifi_event(arduino_event_id_t ev, arduino_event_info_t info)
     case ARDUINO_EVENT_WIFI_AP_STADISCONNECTED: Serial.printf("[mini] phone left the hotspot\n"); break;
     case ARDUINO_EVENT_WIFI_STA_GOT_IP:
       sta_up = true;
+      sta_up_since = millis();
       Serial.printf("[mini] on home Wi-Fi: http://%s or http://%s.local (channel %d, signal %d dBm, access point %s)\n",
                     WiFi.localIP().toString().c_str(), host_name, (int)WiFi.channel(), (int)WiFi.RSSI(),
                     WiFi.BSSIDstr().c_str());
@@ -315,6 +352,39 @@ static void pump_web(void)
   led_loop();
 }
 
+static void ap_start(void)
+{
+  WiFi.mode(WIFI_AP_STA);
+  WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
+  if (!WiFi.softAP(ap_ssid, wcfg.ap_pass, 1, 0, 8))
+    Serial.printf("[mini] hotspot failed to start\n");
+  WiFi.setTxPower(tx_levels[wcfg.tx]);
+  ap_running = true;
+}
+
+static void ap_stop(void)
+{
+  WiFi.softAPdisconnect(true);               /* home Wi-Fi stays connected */
+  WiFi.mode(WIFI_STA);
+  WiFi.setTxPower(tx_levels[wcfg.tx]);
+  ap_running = false;
+  Serial.printf("[mini] hotspot off (on home Wi-Fi: http://%s)\n", WiFi.localIP().toString().c_str());
+}
+
+/* the hotspot option: off while home Wi-Fi is up (after a minute), on
+   otherwise, and on during a BOOT rescue */
+static void ap_loop(void)
+{
+  bool rescue = ap_rescue_until && (int32_t)(millis() - ap_rescue_until) < 0;
+  if (ap_rescue_until && !rescue) ap_rescue_until = 0;
+  bool want_off = ap_off_home && sta_up && !rescue && millis() - sta_up_since >= AP_OFF_DELAY_MS;
+  if (want_off && ap_running) ap_stop();
+  else if (!want_off && !ap_running) {
+    ap_start();
+    Serial.printf("[mini] hotspot back on (%s)\n", rescue ? "BOOT pressed, 10 minutes" : "home Wi-Fi not connected");
+  }
+}
+
 static void wifi_start(void)
 {
   uint8_t mac[6];
@@ -326,13 +396,11 @@ static void wifi_start(void)
   WiFi.onEvent(on_wifi_event);
   WiFi.mode(WIFI_AP_STA);
   WiFi.setHostname(host_name);
-  WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
-  if (!WiFi.softAP(ap_ssid, wcfg.ap_pass, 1, 0, 8))
-    Serial.printf("[mini] hotspot failed to start\n");
-  WiFi.setTxPower(tx_levels[wcfg.tx]);
+  ap_start();
   WiFi.setSleep(false);
-  Serial.printf("[mini] hotspot %s, password %s, http://192.168.4.1 (transmit %s dBm)\n", ap_ssid,
-                strcmp(wcfg.ap_pass, DEFAULT_AP_PASS) == 0 ? DEFAULT_AP_PASS : "(custom)", tx_names[wcfg.tx]);
+  Serial.printf("[mini] hotspot %s, password %s, http://192.168.4.1 (transmit %s dBm)%s\n", ap_ssid,
+                strcmp(wcfg.ap_pass, DEFAULT_AP_PASS) == 0 ? DEFAULT_AP_PASS : "(custom)", tx_names[wcfg.tx],
+                ap_off_home && wcfg.ssid[0] ? ", off a minute after joining home Wi-Fi" : "");
   dns.start(53, "*", WiFi.softAPIP());
   if (wcfg.ssid[0]) {
     WiFi.setAutoReconnect(false);            /* we retry ourselves, spaced out */
@@ -391,9 +459,10 @@ static void button_loop(void)
   if (down && !was_down) { down_ms = millis(); logged = false; }
   if (down && !logged && millis() - down_ms > 30) {   /* status as soon as it's pressed */
     logged = true;
-    Serial.printf("[mini] %s, home Wi-Fi %s%s, %d players, free memory %u\n", ap_ssid,
-                  wcfg.ssid[0] ? wcfg.ssid : "not set", sta_up ? " (up)" : "", game_players(),
-                  (unsigned)ESP.getFreeHeap());
+    Serial.printf("[mini] %s (hotspot %s), home Wi-Fi %s%s, %d players, free memory %u, chip %.0f C\n", ap_ssid,
+                  ap_running ? "on" : "off", wcfg.ssid[0] ? wcfg.ssid : "not set", sta_up ? " (up)" : "", game_players(),
+                  (unsigned)ESP.getFreeHeap(), chip_temp());
+    if (ap_off_home && wcfg.ssid[0]) ap_rescue_until = millis() + AP_RESCUE_MS;   /* hotspot on for 10 minutes */
     if (sta_up)
       Serial.printf("[mini] home Wi-Fi: http://%s, channel %d, signal %d dBm, access point %s\n",
                     WiFi.localIP().toString().c_str(), (int)WiFi.channel(), (int)WiFi.RSSI(),
@@ -404,6 +473,7 @@ static void button_loop(void)
     for (int i = 0; i < 10; i++) { led(true); delay(80); led(false); delay(80); }
     wifi_defaults();
     wifi_save();
+    prefs.putUChar("apoff", 0);
     save_now();
     ESP.restart();
   }
@@ -429,6 +499,7 @@ void loop()
   dns.processNextRequest();
   server.handleClient();
   wifi_loop();
+  ap_loop();
   button_loop();
   led_loop();
   ota_loop();

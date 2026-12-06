@@ -48,6 +48,18 @@ Builds so far:
   seating screen uses the same swap when moving a seated player. Saved
   data format unchanged. Tests: 3 new game tests (23 total), page tests.
   Seat shuffle still moves only who sits where (life stays with seats).
+  Also in 0.1.05 (board code, not compiled or run yet):
+  - Chip temperature (`temperatureRead()`, rough) on Setup → Device
+    (refreshes every 5 s there; "hot" note at 80 °C) and in the BOOT
+    status line.
+  - Option on /wifi: "Turn the hotspot off while on home Wi-Fi", saved as
+    NVS key `apoff` (separate, so the `wifi` record format is unchanged).
+    `ap_loop()`: hotspot off 60 s after home Wi-Fi comes up, back on at
+    once when it drops; short BOOT press = hotspot on for 10 min; BOOT
+    hold also clears the option. Device section shows the state.
+    To check: does home Wi-Fi stay connected when the hotspot is switched
+    off and on (mode AP_STA <-> STA)? Phones on the home network keep
+    working? Rescue press works?
 
 Status (2026-12-06): the first **Build Firmware** run passed (run
 47619090182): no compiler warnings, firmware 1,303,195 bytes (66% of one
@@ -188,6 +200,5 @@ Updates over Wi-Fi (`ota.cpp`, Setup → Firmware updates on the page):
 
 ## Ideas / open
 
-- A setting to turn the hotspot off once home Wi-Fi works.
 - Same fix needed upstream: on MTG-ESP's page, typing a name before the
   saved-names list loads got wiped. This page fixes it in `nameSheet`.

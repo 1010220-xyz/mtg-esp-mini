@@ -32,6 +32,7 @@ static std::string fw_version = "0.1.0";
 void plat_device_info(std::string &j)
 {
     j += ",\"ver\":\"" + fw_version + "\",\"hotspot\":\"MTG-Mini-TEST\",\"home\":\"\",\"ip\":\"\",\"mdns\":\"mtg-mini-test\"";
+    j += ",\"apon\":true,\"apoff\":false,\"temp\":47";
     j += ",\"pages\":\"https://test.github.io/mtg-esp-mini/\",\"releases\":\"https://github.com/test/mtg-esp-mini/releases/latest\"";
 }
 

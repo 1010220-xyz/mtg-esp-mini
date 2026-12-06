@@ -244,9 +244,11 @@ function drawSetup(){if(!draft)draft={np:S.np,track:S.track,life:S.life0};const 
 function dset(){return fetch('/settings').then(r=>r.json()).then(j=>{DS=j;if(tab=='setup'&&S)drawSetup();});}
 function dispHTML(){if(!DS)return '<div class="sec"><h3>Device</h3><p class="hint">Loading…</p></div>';
  const ln=(k,v)=>`<div class="row"><span class="lbl">${k}</span><span>${v}</span></div>`;
- return `<div class="sec"><h3>Device</h3>${ln('Hotspot',esc(DS.hotspot))}
+ const hs=esc(DS.hotspot)+(DS.apoff?(DS.apon===false?' · off while on home Wi-Fi':' · on (goes off on home Wi-Fi)'):'');
+ const tc=DS.temp==null?'':ln('Chip temperature',DS.temp+' °C'+(DS.temp>=80?' · hot: give it some air':''));
+ return `<div class="sec"><h3>Device</h3>${ln('Hotspot',hs)}
  ${ln('Home Wi-Fi',DS.home?esc(DS.home)+' · '+(DS.ip?esc(DS.ip):'connecting…'):'not set up')}
- ${DS.ip?ln('Address','http://'+esc(DS.mdns)+'.local'):''}${ln('Firmware',esc(DS.ver))}
+ ${DS.ip?ln('Address','http://'+esc(DS.mdns)+'.local'):''}${ln('Firmware',esc(DS.ver))}${tc}
  <div class="row" style="margin-top:10px"><button onclick="location.href='/wifi'">Wi-Fi settings</button>
  <button onclick="if(confirm('Restart the device? The game is saved first.'))act('power=2')">Restart</button></div></div>`;}
 
@@ -421,7 +423,7 @@ function chart(){Promise.all([fetch('/chart').then(r=>r.json()),fetch('/state').
  $('leg').innerHTML=s.players.map(p=>`<span style="color:${p.color}">■ ${esc(p.name)} ${p.life}</span>`).join('')+`<span style="opacity:.6">last ${Math.ceil(span/60000)} min</span>`;});}
 addEventListener('resize',()=>S&&draw());
 if(!['table','me','game','tools','setup'].includes(tab))tab='table';
-drawMana();load();setTab(tab);setInterval(load,1000);setInterval(()=>{if(tab=='tools')plane();},5000);
+drawMana();load();setTab(tab);setInterval(load,1000);setInterval(()=>{if(tab=='tools')plane();if(tab=='setup')dset();},5000);
 </script></body></html>)HTML";
 
 #endif
