@@ -7,7 +7,10 @@
 static const char PAGE[] = R"HTML(<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>MTG-ESP Mini</title><style>
-*{box-sizing:border-box}body{margin:0;background:#0d0d12;color:#fff;font-family:-apple-system,Segoe UI,Roboto,sans-serif;-webkit-user-select:none;user-select:none}
+*{box-sizing:border-box}
+/* taps are taps: no double-tap zoom (fast +1 +1 taps zoomed in); pinch zoom still works */
+html,body,button,input,select,.t,.o{touch-action:manipulation}
+body{margin:0;background:#0d0d12;color:#fff;font-family:-apple-system,Segoe UI,Roboto,sans-serif;-webkit-user-select:none;user-select:none}
 header{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:#15151f}
 header b{font-size:17px}header a{color:#80cbc4;font-size:14px;text-decoration:none}
 nav{display:flex;gap:4px;padding:6px 6px 0;background:#15151f;position:sticky;top:0;z-index:3}

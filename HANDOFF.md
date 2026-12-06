@@ -50,7 +50,8 @@ tag is the same number with a v (`v0.1.04`).
   from 0.1.0, which reads Pages `latest.json`, or 0.1.03, which reads the
   GitHub API. The 0.1.05 update settles the API path.) Adds "no release
   on GitHub yet" messages and the Release "Run workflow" button.
-- 0.1.05: **pushed, not released or built yet** (current `main`).
+- 0.1.05: **released** (2026-12-06, by the user). Board results not in
+  yet: see Next steps.
   - Moving a player takes everything with them (the user's call: as
     real-world as possible). Me tab: "Move to another seat" (seat map,
     this phone follows) and "I'm not this player" (the old "Change
@@ -58,12 +59,13 @@ tag is the same number with a v (`v0.1.04`).
     also used on the seating screen when moving a seated player.
   - Chip temperature on Setup → Device and in the BOOT status line.
   - Option on the /wifi page: hotspot off while on home Wi-Fi.
+- 0.1.06: not released yet (current `main`). Phone page: no double-tap
+  zoom (`touch-action:manipulation` on the page and its buttons; fast
+  +1 taps zoomed in). Pinch zoom still works.
 
 ## Next steps
 
-1. The user runs Actions → Release → Run workflow on `main` (releases
-   v0.1.05). This is also the first compile of the 0.1.05 board code
-   (`ap_loop`, `chip_temp`): fix compile errors from the log if it fails.
+1. (done) v0.1.05 released, so its board code compiled.
 2. The board (0.1.04) updates to 0.1.05 with Check for updates. This uses
    the GitHub API path: look for `[ota] latest release 0.1.05 (running
    0.1.04), N bytes, slot 1966080`, then `[ota] new version confirmed`
