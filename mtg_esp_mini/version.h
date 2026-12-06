@@ -2,7 +2,7 @@
 #define MINI_VERSION_H
 /* Shown on Setup > Device and in the serial log at start-up. A release
    is made by tagging v<this version> (see .github/workflows/release.yml). */
-#define MINI_VERSION "0.1.0"
+#define MINI_VERSION "0.1.03"
 
 /* Where updates come from: the board reads GitHub Releases directly
    (MINI_API_LATEST); phones read the copy on the GitHub Pages site,

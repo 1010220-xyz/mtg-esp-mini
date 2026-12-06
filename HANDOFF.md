@@ -10,7 +10,19 @@ ported from MTG-ESP's `knobby/src` (game.c, timer.c, stats.c, rename.c,
 damage_log.c, planechase.c), and the JSON matches `knobby_web.cpp`, so
 the page works unchanged apart from the edits listed in `page.h`.
 
-## Current version: 0.1.0 (first version, not yet run on a board)
+## Current version: 0.1.03
+
+Version numbers: 0.1.0 was the first build. From now on the last number
+counts up by one for every firmware build: 0.1.03, 0.1.04, ... (two
+digits, so 0.1.03 < 0.1.10; the comparisons read them as numbers).
+Before each push the user will build from, bump `MINI_VERSION` in
+`mtg_esp_mini/version.h` and note it here. A release tag is the same
+number with a v: `v0.1.03`.
+
+Builds so far:
+- 0.1.0: first build (2026-12-06), flashed, hotspot + home Wi-Fi worked.
+- 0.1.03: strongest-access-point Wi-Fi, BOOT logs on press, seating
+  screen, board pulls updates straight from GitHub Releases.
 
 Status (2026-12-06): the first **Build Firmware** run passed (run
 47619090182): no compiler warnings, firmware 1,303,195 bytes (66% of one
