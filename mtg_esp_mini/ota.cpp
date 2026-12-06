@@ -50,6 +50,7 @@ static int latest_size = 0;
 static bool upload_ok = false;
 static String upload_error;
 static uint32_t restart_at = 0;
+static int last_code = 0;                    /* GitHub's last answer (404: no release yet) */
 
 /* ---------- reading latest.json ---------- */
 /* the value of "key":"value" in a small JSON text */
@@ -75,6 +76,7 @@ static bool https_get(HTTPClient &http, NetworkClientSecure &client, const Strin
   if (!http.begin(client, url)) return false;
   if (accept) http.addHeader("Accept", accept);       /* after begin(), which clears headers */
   int code = http.GET();
+  last_code = code;
   if (code != 200) {
     Serial.printf("[ota] %s: HTTP %d %s\n", url.c_str(), code, code < 0 ? http.errorToString(code).c_str() : "");
     message = code < 0 ? String("couldn't reach GitHub (") + http.errorToString(code) + ")"
@@ -156,7 +158,8 @@ static void handle_check(void)
     return;
   }
   if (!fetch_latest()) {
-    reply_json(200, j + "true,\"latest\":\"\",\"err\":" + jstr(message) + "}");
+    /* 404 from the API: GitHub answered, there's just no release yet */
+    reply_json(200, j + "true,\"latest\":\"\",\"err\":" + jstr(message) + (last_code == 404 ? ",\"norelease\":true}" : "}"));
     return;
   }
   bool newer = version_cmp(latest_version.c_str(), MINI_VERSION) > 0;

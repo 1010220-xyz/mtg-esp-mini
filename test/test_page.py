@@ -38,8 +38,8 @@ def main():
             b = pw.chromium.launch(executable_path=CHROME if os.path.exists(CHROME) else None)
             pg = b.new_page(viewport={"width": 390, "height": 844})
             pg.on("pageerror", lambda e: errors.append("page error: %s" % e))
-            # (net::ERR_FAILED: the test blocking GitHub on purpose)
-            pg.on("console", lambda m: m.type == "error" and "net::ERR_FAILED" not in m.text
+            # (net::ERR_FAILED / 404: the test blocking or faking GitHub on purpose)
+            pg.on("console", lambda m: m.type == "error" and "net::ERR_FAILED" not in m.text and "status of 404" not in m.text
                   and errors.append("console: %s" % m.text))
             pg.on("dialog", lambda d: d.accept("1") if d.type == "prompt" else d.accept())
             pg.goto(URL + "/")
@@ -226,7 +226,19 @@ def main():
             pg.click("#ota button:has-text('Install')")
             pg.wait_for_selector("#ota:has-text('now running version 0.2.0')", timeout=15000)
             pg.unroute("https://test.github.io/**")
+            # Online, but nothing released yet: say so, offer the file picker
+            get("/_otacheck?" + urllib.parse.quote('{"cur":"0.1.0","online":true,"latest":"","err":"GitHub answered 404","norelease":true}'))
+            recheck()
+            pg.wait_for_selector("#ota input[type=file]")
+            assert "No update is published" in pg.inner_text("#ota")
+            # same when only the phone gets GitHub's 404
             get("/_otacheck?" + urllib.parse.quote('{"cur":"0.1.0","online":false}'))
+            pg.route("https://test.github.io/**", lambda r: r.fulfill(status=404, body="not found",
+                     headers={"Access-Control-Allow-Origin": "*"}))
+            recheck()
+            pg.wait_for_selector("#ota input[type=file]")
+            assert "No update is published" in pg.inner_text("#ota")
+            pg.unroute("https://test.github.io/**")
 
             # Nobody can reach GitHub: link plus file picker
             get("/_setver?v=0.1.0")

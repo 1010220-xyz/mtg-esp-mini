@@ -260,21 +260,23 @@ function vcmp(a,b){const p=v=>String(v).replace(/^v/i,'').split('.').map(x=>pars
  for(let k=0;k<3;k++){if((x[k]||0)!=(y[k]||0))return (x[k]||0)<(y[k]||0)?-1:1;}return 0;}
 async function otaCheck(){otaMsg('Checking…');let b=null;
  try{b=await (await fetch('/ota/check')).json();}catch(e){}
+ if(b&&b.norelease)return otaManual(1);
  if(b&&b.lowmem)return otaPhone('The device is short on memory right now, so this phone will download the update and send it over.');
  if(b&&b.online&&b.latest){if(!b.newer)return otaMsg('Up to date (version '+esc(b.cur)+').');
   if(b.toobig)return otaMsg(`Version ${esc(b.latest)} is too big to install over Wi-Fi (${Math.round(b.size/1024)} KB, room for ${Math.round(b.slot/1024)} KB).
   Install the <b>-full.bin</b> file from <a href="${esc(DS.releases)}" target="_blank" style="color:#80cbc4">the downloads page</a> with a USB cable instead. That erases the saved game and settings.`);
   return otaMsg(`Version ${esc(b.latest)} is available. The device will download it from GitHub. <button class="go" onclick="otaPull()">Install</button>`);}
  otaPhone();}
-async function otaPhone(why){otaMsg('Asking GitHub from this phone…');let L=null;
- try{const r=await fetch(DS.pages+'latest.json',{cache:'no-store'});if(r.ok)L=await r.json();}catch(e){}
- if(!L||!L.version)return otaManual();
+async function otaPhone(why){otaMsg('Asking GitHub from this phone…');let L=null,nf=0;
+ try{const r=await fetch(DS.pages+'latest.json',{cache:'no-store'});if(r.ok)L=await r.json();else nf=r.status==404;}catch(e){}
+ if(!L||!L.version)return otaManual(nf);
  if(vcmp(L.version,DS.ver)<=0)return otaMsg('Up to date (version '+esc(DS.ver)+').');
  otaMsg(`Version ${esc(L.version)} is available. ${why||"The device can't reach the internet, so this phone will download it and send it over."}
  <button class="go" onclick="otaViaPhone('${esc(DS.pages+L.update)}')">Install</button>`);}
-function otaManual(){otaMsg(`Neither the device nor this phone could reach GitHub.<br>
+function otaManual(none){otaMsg((none?`No update is published on GitHub yet (GitHub answered, there's just no release).<br>
+ To install a file you built yourself, pick the file ending in <b>-update.bin</b>:`:`Neither the device nor this phone could reach GitHub.<br>
  1. On a phone with internet, open <a href="${esc(DS.releases)}" target="_blank" style="color:#80cbc4">the downloads page</a> and save the file ending in <b>-update.bin</b>.<br>
- 2. Come back to this page (on the device's Wi-Fi) and pick that file:<br><input type="file" accept=".bin" style="margin-top:6px;width:100%" onchange="if(this.files[0])otaSend(this.files[0])">`);}
+ 2. Come back to this page (on the device's Wi-Fi) and pick that file:`)+'<br><input type="file" accept=".bin" style="margin-top:6px;width:100%" onchange="if(this.files[0])otaSend(this.files[0])">');}
 async function otaViaPhone(url){otaMsg('Downloading on this phone…');
  try{const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw 0;otaSend(await r.blob());}catch(e){otaManual();}}
 function otaSend(blob){const fd=new FormData(),x=new XMLHttpRequest();fd.append('fw',blob,'update.bin');

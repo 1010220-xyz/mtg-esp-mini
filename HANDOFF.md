@@ -10,7 +10,7 @@ ported from MTG-ESP's `knobby/src` (game.c, timer.c, stats.c, rename.c,
 damage_log.c, planechase.c), and the JSON matches `knobby_web.cpp`, so
 the page works unchanged apart from the edits listed in `page.h`.
 
-## Current version: 0.1.03
+## Current version: 0.1.04
 
 Version numbers: 0.1.0 was the first build. From now on the last number
 counts up by one for every firmware build: 0.1.03, 0.1.04, ... (two
@@ -29,6 +29,10 @@ Builds so far:
   Hotspot password default is now `mini1234` (was `knobby1234`). A board
   that saved the old default switches to `mini1234` at start-up (logged);
   a password someone chose is kept.
+- 0.1.04: the update screen tells "no release on GitHub yet" (GitHub
+  answered 404, board's `norelease` or the phone's 404) apart from
+  "can't reach GitHub". Plan: release v0.1.03 first so a board can test
+  updating to it, then v0.1.04 tests the board's GitHub Releases path.
 
 Status (2026-12-06): the first **Build Firmware** run passed (run
 47619090182): no compiler warnings, firmware 1,303,195 bytes (66% of one
