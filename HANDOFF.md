@@ -124,11 +124,12 @@ tag is the same number with a v (`v0.1.04`).
     commander-damage source is now seat + MAX_PLAYERS everywhere (was
     hard-coded +8 / &7 in swap_seats).
   - The hotspot still takes 8 phones (the user's call). With 9-10
-    players the page warns: on Setup → New game when 9-10 is picked, and
-    under the Table while such a game runs and the board isn't on home
-    Wi-Fi. On home Wi-Fi, Setup shows the network, address and .local
-    name to give everyone. The page reads that from /settings (every 5 s
-    while 9-10 players). Test host: `/_sethome?ip=X&ssid=Y`.
+    players Setup → New game warns, right under "Players" (only there:
+    the user didn't want it on the Table). On home Wi-Fi it shows the
+    network, address and .local name to give everyone instead (from
+    /settings). Test host: `/_sethome?ip=X&ssid=Y`.
+  - Turn section (Table tab), the user's order: Pass turn, Undo pass,
+    Next round / Start timer, Pause, Stop / Turn Tracker.
   - Saved game: 5,644 bytes (was 4,520 at 8 seats); /state for 10 seats
     about 2.8 KB.
   - Idea: remember a commander with each saved name (would change the
@@ -176,7 +177,8 @@ API code, with address/undefined-behaviour checks):
   seats, bring back after a move), life chart, reboot, dice, Planechase,
   version compare.
 - `test/test_page.py`: headless Chrome at 390x844, every tab, no JS
-  errors; 9-10 players (Setup and Table warnings, gone on home Wi-Fi,
+  errors; Turn button order; 9-10 players (Setup warning, none on the
+  Table, home Wi-Fi address on Setup,
   P10 empty on the seating screen, 10 seats drawn); commander name (set, shown on the tile, tap opens Scryfall without
   changing life or opening the sheet, the strip beside it still takes
   -1); card lookup (empty does nothing, Enter opens the Scryfall

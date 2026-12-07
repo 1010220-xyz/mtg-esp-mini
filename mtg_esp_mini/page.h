@@ -85,14 +85,13 @@ canvas{width:100%;background:#0b0b16;border-radius:8px}
 <header><b>MTG-ESP Mini</b><a href="/wifi">Wi-Fi</a></header>
 <nav id="nav"><button data-t="table">Table</button><button data-t="me">Me</button><button data-t="game">Game</button><button data-t="tools">Tools</button><button data-t="setup">Setup</button></nav>
 
-<div id="p-table"><div id="tbl"></div><div id="hw"></div><p class="hint">Tap left of a life total for −1, right of it for +1. Tap the number for damage, counters, name, colour and result. Tap the timer bar to pass the turn.</p></div>
+<div id="p-table"><div id="tbl"></div><p class="hint">Tap left of a life total for −1, right of it for +1. Tap the number for damage, counters, name, colour and result. Tap the timer bar to pass the turn.</p></div>
 <div id="p-me"><div id="mev"></div></div>
 
 <div id="p-turn" class="sec"><h3>Turn</h3>
-<div class="row"><button class="go" onclick="act('timer=start')">Start timer</button><button onclick="act('timer=pause')" id="pz">Pause</button>
-<button onclick="act('pass=1')">Pass turn</button><button onclick="act('timer=round')">Next round</button></div>
-<div class="row"><button onclick="act('timer=undo')">Undo pass</button><button class="warn" onclick="if(confirm('Stop the timer?'))act('timer=stop')">Stop</button>
-<button id="trk" onclick="act('tracker='+(S&&S.tracker?0:1))">Turn Tracker</button></div></div>
+<div class="row"><button class="go" onclick="act('pass=1')">Pass turn</button><button onclick="act('timer=undo')">Undo pass</button><button onclick="act('timer=round')">Next round</button></div>
+<div class="row"><button class="go" onclick="act('timer=start')">Start timer</button><button onclick="act('timer=pause')" id="pz">Pause</button><button class="warn" onclick="if(confirm('Stop the timer?'))act('timer=stop')">Stop</button></div>
+<div class="row"><button id="trk" onclick="act('tracker='+(S&&S.tracker?0:1))">Turn Tracker</button></div></div>
 
 <div id="p-game"></div>
 
@@ -144,13 +143,11 @@ const L={1:[[0,0,320,240]],2:[[0,0,320,120],[0,120,320,120]],3:[[0,0,200,120],[2
 9:[[0,0,64,120],[64,0,64,120],[128,0,64,120],[192,0,64,120],[256,0,64,240],[192,120,64,120],[128,120,64,120],[64,120,64,120],[0,120,64,120]],
 10:[[0,0,64,120],[64,0,64,120],[128,0,64,120],[192,0,64,120],[256,0,64,120],[256,120,64,120],[192,120,64,120],[128,120,64,120],[64,120,64,120],[0,120,64,120]]};
 const LMAX=10,APMAX=8;   /* seats; phones the board's own hotspot takes */
-/* 9-10 players: the hotspot can't take everyone, so the board must be on home Wi-Fi */
-function apWarn(n,short){if(n<=APMAX)return '';const ip=DS&&DS.ip;
- if(ip&&short)return '';
+/* Setup > New game, 9-10 players: the hotspot can't take everyone, so the board must be on home Wi-Fi */
+function apWarn(n){if(n<=APMAX)return '';const ip=DS&&DS.ip;
  const box=t=>`<div class="hwarn" style="border:2px solid #ffb74d;background:#2a2210;color:#ffe0b2;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:14px;text-align:left">⚠ ${t}</div>`;
  if(ip)return box(`The board's own hotspot takes ${APMAX} phones at most. This board is on home Wi-Fi, so with ${n} players have everyone join <b>${esc(DS.home||'your home Wi-Fi')}</b> and open <b>http://${esc(ip)}</b>${DS.mdns?` (or http://${esc(DS.mdns)}.local)`:''}.`);
- return box(short?`${n} players, but the board's hotspot takes ${APMAX} phones at most. Connect the board to home Wi-Fi (<a href="/wifi" style="color:#ffd54f">Wi-Fi</a>, top right) and have everyone use that.`
-  :`The board's own hotspot takes ${APMAX} phones at most. For ${n} players, connect the board to your home Wi-Fi first (<a href="/wifi" style="color:#ffd54f">Wi-Fi</a>, top right), then everyone joins that network and opens the board's address (shown on Setup → Device). You can still start the game now.`);}
+ return box(`The board's own hotspot takes ${APMAX} phones at most. For ${n} players, connect the board to your home Wi-Fi first (<a href="/wifi" style="color:#ffd54f">Wi-Fi</a>, top right), then everyone joins that network and opens the board's address (shown on Setup → Device). You can still start the game now.`);}
 const LS=(k,d)=>{try{return localStorage.getItem(k)??d}catch(e){return d}},SS=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 let me=parseInt(LS('knobbyMe','-1')),tab=LS('knobbyTab',LS('knobbyView','table')),S=null,busy=false,open=-1,kind='',LI=null,PC=null;
 let GR='',draft=null,mana=JSON.parse(LS('knobbyMana','[0,0,0,0,0,0]'));
@@ -202,7 +199,7 @@ function drawTable(){const n=S.players.length,lay=L[Math.min(Math.max(n,1),LMAX)
   const fs=Math.max(18,Math.min(w*(w<90?0.36:0.42),hh*0.42));   /* 9-10 seats: a bit smaller, wider -/+ zones */
   h+=`<div class="t${p.out?' out':''}${i==me?' me':''}${cmdrs(p).length?' hc':''}${w<130?' nw':''}" onclick="tileTap(event,${i})" style="left:${x}px;top:${y}px;width:${w}px;height:${hh}px;background:${p.color};color:${p.text}">${tileHTML(i,p).replace('class="l"','class="l" style="font-size:'+fs+'px"').replace('class="n"','class="n" style="font-size:'+Math.max(12,Math.min(18,w/7))+'px"')}</div>`;}
  if(n>1)h+=`<div id="strip" class="bar" onclick="if(S.turn>0)act('pass=1')" style="top:${(H-ST)/2}px;height:${ST}px;width:${full}px">${stripTx()}</div>`;
- tb.innerHTML=h;$('hw').innerHTML=apWarn(n,1);}
+ tb.innerHTML=h;}
 
 /* ---------- Me ---------- */
 function drawMe(){const n=S.players.length,m=$('mev');
@@ -505,7 +502,7 @@ function chart(){Promise.all([fetch('/chart').then(r=>r.json()),fetch('/state').
  $('leg').innerHTML=s.players.map(p=>`<span style="color:${p.color}">■ ${esc(p.name)} ${p.life}</span>`).join('')+`<span style="opacity:.6">last ${Math.ceil(span/60000)} min</span>`;});}
 addEventListener('resize',()=>S&&draw());
 if(!['table','me','game','tools','setup'].includes(tab))tab='table';
-drawMana();load();setTab(tab);setInterval(load,1000);setInterval(()=>{if(tab=='tools')plane();if(tab=='setup'||(S&&S.np>APMAX))dset();},5000);dset();
+drawMana();load();setTab(tab);setInterval(load,1000);setInterval(()=>{if(tab=='tools')plane();if(tab=='setup')dset();},5000);
 </script></body></html>)HTML";
 
 #endif

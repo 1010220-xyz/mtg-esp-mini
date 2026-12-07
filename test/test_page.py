@@ -170,7 +170,13 @@ def main():
             assert json.loads(get("/state"))["players"][1]["life"] == life1 - 1
             get("/act?p=1&d=1")
 
-            # 9-10 players: the hotspot takes 8 phones, so the page warns (Setup and Table)
+            # Turn buttons: pass / undo / next round, then the timer, then the Turn Tracker
+            rows = [[b.strip() for b in r.locator("button").all_inner_texts()] for r in pg.locator("#p-turn .row").all()]
+            assert rows[0] == ["Pass turn", "Undo pass", "Next round"], rows
+            assert rows[1][0] == "Start timer" and rows[1][1] in ("Pause", "Resume") and rows[1][2] == "Stop", rows
+            assert rows[2][0].startswith("Turn Tracker"), rows
+
+            # 9-10 players: the hotspot takes 8 phones, so Setup warns (only there)
             tab("setup")
             pg.wait_for_selector("#p-setup:has-text('New game')")
             assert pg.locator("#p-setup .hwarn").count() == 0
@@ -186,16 +192,16 @@ def main():
             pg.click("#sh button:has-text('Done')")
             pg.wait_for_timeout(300)
             assert pg.locator("#tbl .t").count() == 10
-            assert "8 phones at most" in pg.inner_text("#hw")
+            assert pg.locator("#p-table .hwarn").count() == 0 and not pg.locator(".hwarn").first.is_visible()   # no warning on the table
             shot("3f-ten-players")
-            get("/_sethome?ip=192.168.1.50&ssid=Smart")     # on home Wi-Fi: no warning on the table
-            pg.wait_for_selector("#hw:not(:has(.hwarn))", state="attached", timeout=8000)
+            get("/_sethome?ip=192.168.1.50&ssid=Smart")     # on home Wi-Fi: Setup gives the address
             tab("setup")
             pg.wait_for_selector("#p-setup .hwarn:has-text('192.168.1.50')", timeout=8000)
+            shot("3g-ten-setup-home")
             get("/_sethome")
             get("/act?newgame=1&np=4")
             tab("table")
-            pg.wait_for_selector("#hw:not(:has(.hwarn))", state="attached")
+            pg.wait_for_function("document.querySelectorAll('#tbl .t').length==4")
 
             # Undercity: take the initiative on the Game tab, pick rooms on the sheet and the Me tab
             tab("game")
