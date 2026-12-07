@@ -14,10 +14,16 @@
 #define NAME_LEN 16              /* 15 bytes + end */
 #define LIFE_MIN -999
 #define LIFE_MAX 999
-#define COUNTER_COUNT 8          /* see counter names on the phone page */
+#define COUNTER_COUNT 14         /* see counter names on the phone page */
 #define COUNTER_POISON 2
 #define COUNTER_ENERGY 4         /* energy and later: 0..255 */
 #define COUNTER_BLESSING 7       /* City's Blessing: 0 or 1 */
+#define COUNTER_RAD 8
+#define COUNTER_SPEED 9          /* speed: 0..4 */
+#define COUNTER_CUSTOM 10        /* 10..13: counters the table names itself */
+#define CUSTOM_COUNT 4
+#define UC_ROOMS 9               /* Undercity: rooms 1..9 (0 = not in it) */
+#define UC_THRONE 9
 #define LOG_MAX 256
 #define SAVED_NAMES 16
 #define CREATED_COLOR_MAX 8
@@ -100,6 +106,13 @@ typedef struct {
     char result_name[MAX_PLAYERS][NAME_LEN];
     /* table */
     int8_t monarch, initiative, day_night, spare;
+    /* custom counters: the names are the table's, kept across games ("" = unused) */
+    char custom_names[CUSTOM_COUNT][NAME_LEN];
+    /* Undercity (the initiative's dungeon), per seat */
+    uint8_t uc_path[MAX_PLAYERS][5];   /* rooms entered in this run, in order */
+    uint8_t uc_depth[MAX_PLAYERS];     /* how many of uc_path are used */
+    uint8_t uc_done[MAX_PLAYERS];      /* dungeons completed */
+    uint8_t uc_pend[MAX_PLAYERS];      /* ventures waiting for a room choice */
     /* turn timer and Turn Tracker */
     int16_t turn;                /* 0 = off */
     int8_t active;               /* whose turn (-1 = not tracking) */
@@ -159,6 +172,15 @@ void set_day_night(int v);
 void rename_seat(int p, const char *name);
 void shuffle_seats(void);
 void swap_seats(int a, int b);          /* a player moves seats, with everything */
+void set_custom_name(int k, const char *name);  /* k 0..3; "" removes it */
+
+/* ---------- Undercity ---------- */
+int  uc_room(int p);                      /* 0 = not in the dungeon */
+int  uc_next(int room, int out[2]);       /* rooms you can go to next */
+void uc_venture(int p);                   /* initiative, upkeep, "venture into Undercity" */
+bool uc_choose(int p, int room);          /* go to this room (a waiting choice or a manual venture) */
+void uc_back(int p);                      /* undo the last room */
+void uc_skip(int p);                      /* drop waiting ventures */
 
 /* ---------- turns ---------- */
 uint32_t game_ms(void);

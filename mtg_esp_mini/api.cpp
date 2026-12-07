@@ -96,7 +96,7 @@ static std::string clean_name(const std::string &in)
 static void state_json(std::string &j)
 {
     int n = game_players(), i, k;
-    j.reserve(3400);
+    j.reserve(4000);
     j = "{";
     key(j, "turn", true); add_int(j, gs.turn);
     key(j, "active"); add_int(j, gs.active);
@@ -109,6 +109,9 @@ static void state_json(std::string &j)
     key(j, "monarch"); add_int(j, gs.monarch);
     key(j, "initiative"); add_int(j, gs.initiative);
     key(j, "dn"); add_int(j, gs.day_night);
+    key(j, "cn"); j += '[';                 /* custom counter names ("" = unused) */
+    for (i = 0; i < CUSTOM_COUNT; i++) { if (i) j += ','; json_str(j, gs.custom_names[i]); }
+    j += ']';
     key(j, "np"); add_int(j, n);
     key(j, "track"); add_int(j, n);
     key(j, "life0"); add_int(j, cfg.start_life);
@@ -135,6 +138,9 @@ static void state_json(std::string &j)
         key(j, "c"); j += '[';
         for (k = 0; k < COUNTER_COUNT; k++) { if (k) j += ','; add_int(j, gs.counters[i][k]); }
         j += ']';
+        key(j, "uc"); add_int(j, uc_room(i));      /* Undercity room, 0 = not in it */
+        key(j, "ud"); add_int(j, gs.uc_done[i]);   /* Undercity completed */
+        key(j, "up"); add_int(j, gs.uc_pend[i]);   /* ventures waiting for a room choice */
         key(j, "cmd"); j += '[';           /* commander damage taken, by source */
         for (k = 0; k < n; k++) {
             if (k) j += ',';
@@ -291,6 +297,14 @@ static int act(const api_args_t &a, std::string &body, std::string &type)
         set_monarch(num(a, "monarch"));
     } else if (has(a, "initiative")) {
         set_initiative(num(a, "initiative"));
+    } else if (has(a, "cname")) {                 /* name a custom counter ("" removes it) */
+        set_custom_name(num(a, "cname"), clean_name(str(a, "name")).c_str());
+    } else if (has(a, "uc") && seat) {            /* Undercity */
+        std::string u = str(a, "uc");
+        if (u == "venture") uc_venture(p);
+        else if (u == "back") uc_back(p);
+        else if (u == "skip") uc_skip(p);
+        else uc_choose(p, atoi(u.c_str()));       /* a room number */
     } else if (has(a, "dn")) {
         set_day_night(num(a, "dn"));
     } else if (has(a, "undo")) {

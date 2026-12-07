@@ -11,7 +11,7 @@
 #define SETTINGS_MAGIC 0x4D53u   /* "SM" */
 #define SETTINGS_VERSION 1
 #define GAME_MAGIC 0x4D47u       /* "GM" */
-#define GAME_VERSION 1
+#define GAME_VERSION 2           /* 2: rad, speed, custom counters, Undercity */
 
 settings_t cfg;
 game_t gs;
@@ -46,6 +46,7 @@ static int clamp_counter(int type, int v)
     if (v > 9999) v = 9999;
     if (type >= COUNTER_ENERGY && v > 255) v = 255;
     if (type == COUNTER_BLESSING && v > 1) v = 1;
+    if (type == COUNTER_SPEED && v > 4) v = 4;
     return v;
 }
 
@@ -90,6 +91,10 @@ static void game_reset(void)
     for (i = 0; i < MAX_PLAYERS; i++) gs.life[i] = (int16_t)life;
     gs.monarch = gs.initiative = -1;
     gs.day_night = 0;
+    memset(gs.uc_path, 0, sizeof(gs.uc_path));
+    memset(gs.uc_depth, 0, sizeof(gs.uc_depth));
+    memset(gs.uc_done, 0, sizeof(gs.uc_done));
+    memset(gs.uc_pend, 0, sizeof(gs.uc_pend));
     gs.log_count = gs.log_head = 0;
     timer_reset_state();
 }
@@ -154,6 +159,12 @@ bool game_load(const void *buf, uint32_t len)
         gs.log_count = gs.log_head = 0;
     if (gs.deck_n < 0 || gs.deck_n > PLANE_CARD_COUNT) { gs.deck_n = 0; gs.in_play[0] = gs.in_play[1] = -1; }
     if (gs.tunnel_n < 0 || gs.tunnel_n > 5) gs.tunnel_n = 0;
+    for (i = 0; i < CUSTOM_COUNT; i++) gs.custom_names[i][NAME_LEN - 1] = '\0';
+    for (i = 0; i < MAX_PLAYERS; i++) {
+        if (gs.uc_depth[i] > 5) gs.uc_depth[i] = 0;
+        for (int k = 0; k < gs.uc_depth[i]; k++)
+            if (gs.uc_path[i][k] < 1 || gs.uc_path[i][k] > UC_ROOMS) gs.uc_depth[i] = 0;
+    }
     for (i = 0; i < LOG_MAX; i++) gs.log[i].ts = now - gs.log[i].ts;
     /* turn_timer_restore: the clocks pick up where they stopped */
     this_ms = gs.turn_started;
@@ -364,7 +375,7 @@ void cmd_damage(int source, int target, bool partner, int delta)
     if (*cell >= 21 || gs.life[target] <= 0) set_elim_action(target, EVT_CMD, log_source, -delta);
     if (delta > 0) {                     /* combat damage takes the monarch / initiative */
         if (gs.monarch == target) gs.monarch = (int8_t)source;
-        if (gs.initiative == target) gs.initiative = (int8_t)source;
+        if (gs.initiative == target) { gs.initiative = (int8_t)source; uc_venture(source); }
     }
     check_out(target);
     changed();
@@ -374,6 +385,7 @@ void counter_change(int p, int type, int delta)
 {
     int old, now;
     if (!valid_seat(p) || type < 0 || type >= COUNTER_COUNT || gs.out[p]) return;
+    if (type >= COUNTER_CUSTOM && gs.custom_names[type - COUNTER_CUSTOM][0] == '\0') return;
     old = gs.counters[p][type];
     now = clamp_counter(type, old + delta);
     if (now == old) return;
@@ -415,7 +427,103 @@ void set_partner(int p, bool on)
 }
 
 void set_monarch(int p) { gs.monarch = (int8_t)(valid_seat(p) ? p : -1); changed(); }
-void set_initiative(int p) { gs.initiative = (int8_t)(valid_seat(p) ? p : -1); changed(); }
+/* Taking the initiative (even if you have it) ventures into Undercity. */
+void set_initiative(int p)
+{
+    gs.initiative = (int8_t)(valid_seat(p) ? p : -1);
+    if (gs.initiative >= 0) uc_venture(p);
+    changed();
+}
+
+void set_custom_name(int k, const char *name)
+{
+    if (k < 0 || k >= CUSTOM_COUNT) return;
+    snprintf(gs.custom_names[k], NAME_LEN, "%s", name ? name : "");
+    if (gs.custom_names[k][0] == '\0')
+        for (int i = 0; i < MAX_PLAYERS; i++) gs.counters[i][COUNTER_CUSTOM + k] = 0;
+    changed();
+}
+
+/* ---------- Undercity ----------
+   1 Secret Entrance > 2 Forge or 3 Lost Well; Forge > 4 Trap! or 5 Arena;
+   Lost Well > 5 Arena or 6 Stash; Trap! > 7 Archives; Arena > 7 Archives
+   or 8 Catacombs; Stash > 8 Catacombs; Archives and Catacombs > 9 Throne
+   of the Dead Three. Entering the Throne completes the dungeon; the next
+   venture starts again at the Secret Entrance. */
+static const uint8_t uc_links[UC_ROOMS + 1][2] = {
+    {1, 0}, {2, 3}, {4, 5}, {5, 6}, {7, 0}, {7, 8}, {8, 0}, {9, 0}, {9, 0}, {1, 0},
+};
+
+int uc_room(int p)
+{
+    if (p < 0 || p >= MAX_PLAYERS || gs.uc_depth[p] == 0 || gs.uc_depth[p] > 5) return 0;
+    return gs.uc_path[p][gs.uc_depth[p] - 1];
+}
+
+int uc_next(int room, int out[2])
+{
+    int n = 0;
+    if (room < 0 || room > UC_ROOMS) room = 0;
+    for (int k = 0; k < 2; k++) if (uc_links[room][k]) out[n++] = uc_links[room][k];
+    return n;
+}
+
+static void uc_enter(int p, int room)
+{
+    if (room == 1) gs.uc_depth[p] = 0;          /* a new run */
+    if (gs.uc_depth[p] >= 5) return;
+    gs.uc_path[p][gs.uc_depth[p]++] = (uint8_t)room;
+    if (room == UC_THRONE && gs.uc_done[p] < 255) gs.uc_done[p]++;
+}
+
+/* ventures with only one way to go happen at once; a fork waits for the player */
+static void uc_resolve(int p)
+{
+    int nx[2];
+    while (gs.uc_pend[p] > 0 && uc_next(uc_room(p), nx) == 1) {
+        uc_enter(p, nx[0]);
+        gs.uc_pend[p]--;
+    }
+}
+
+void uc_venture(int p)
+{
+    if (!valid_seat(p) || gs.out[p]) return;
+    if (gs.uc_pend[p] < 9) gs.uc_pend[p]++;
+    uc_resolve(p);
+    changed();
+}
+
+bool uc_choose(int p, int room)
+{
+    int nx[2], n, k;
+    if (!valid_seat(p) || gs.out[p]) return false;
+    n = uc_next(uc_room(p), nx);
+    for (k = 0; k < n && nx[k] != room; k++) {}
+    if (k == n) return false;
+    uc_enter(p, room);
+    if (gs.uc_pend[p] > 0) gs.uc_pend[p]--;
+    uc_resolve(p);
+    changed();
+    return true;
+}
+
+void uc_back(int p)
+{
+    if (!valid_seat(p)) return;
+    gs.uc_pend[p] = 0;
+    if (gs.uc_depth[p] == 0) return;
+    if (uc_room(p) == UC_THRONE && gs.uc_done[p] > 0) gs.uc_done[p]--;
+    gs.uc_depth[p]--;
+    changed();
+}
+
+void uc_skip(int p)
+{
+    if (!valid_seat(p)) return;
+    gs.uc_pend[p] = 0;
+    changed();
+}
 void set_day_night(int v) { gs.day_night = (int8_t)(v >= 0 && v <= 2 ? v : 0); changed(); }
 
 void set_team(int p, int team)
@@ -635,6 +743,10 @@ void swap_seats(int a, int b)
     memcpy(gs.result_name[a], gs.result_name[b], NAME_LEN);
     memcpy(gs.result_name[b], tmp, NAME_LEN);
     SWAP(gs.player_ms[a], gs.player_ms[b]);
+    for (i = 0; i < 5; i++) SWAP(gs.uc_path[a][i], gs.uc_path[b][i]);
+    SWAP(gs.uc_depth[a], gs.uc_depth[b]);
+    SWAP(gs.uc_done[a], gs.uc_done[b]);
+    SWAP(gs.uc_pend[a], gs.uc_pend[b]);
     /* commander damage that knocked someone out names its source seat (+8: partner) */
     for (i = 0; i < MAX_PLAYERS; i++)
         if (gs.elim[i].valid && gs.elim[i].type == EVT_CMD) {
@@ -933,6 +1045,12 @@ static void pass_push(void)
     u->round_ms = gs.round_game_ms;
 }
 
+/* the initiative holder ventures at the start of their turn (Turn Tracker only) */
+static void upkeep_initiative(void)
+{
+    if (gs.active >= 0 && gs.active == gs.initiative) uc_venture(gs.active);
+}
+
 static void turn_begin(void)
 {
     gs.game_started = gs.turn_started = plat_ms();
@@ -966,6 +1084,7 @@ void pass_turn(void)
     gs.game_ms_base = game_ms();
     if (new_round) { gs.turn++; gs.round_game_ms = gs.game_ms_base; }
     turn_begin();
+    upkeep_initiative();
     changed();
 }
 
@@ -983,6 +1102,7 @@ void next_round(void)
     gs.turn++;
     gs.round_game_ms = gs.game_ms_base;
     turn_begin();
+    upkeep_initiative();
     changed();
 }
 

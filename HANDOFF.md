@@ -70,9 +70,34 @@ tag is the same number with a v (`v0.1.04`).
   is a fixed width, a little wider than two digits (`.t .l` min-width
   2.3ch with tabular digits), so it doesn't shrink at 9 life or less;
   only 3+ characters (100, -10) widen it. Tested at 39 and 5 life.
+- 0.1.07: not built yet (current `main`, includes the 0.1.06 table taps). **The saved game
+  is reset once** (game save version 1 -> 2; settings, saved names and
+  stats are kept; the user said there are no saved games to keep).
+  - New counters: Rad (8), Speed (9, stops at 4).
+  - Custom counters: up to 4 names the table picks (slots 10..13,
+    `gs.custom_names`, kept across new games). "+ Custom counter" on a
+    seat's sheet; rename/remove on the Game tab. Removing one clears it
+    on every seat. Request `/act?cname=k&name=...` (empty name removes).
+  - Undercity (initiative dungeon), per seat: room, completed count and
+    ventures waiting for a choice. Taking the initiative (Game tab,
+    or commander combat damage to the holder) ventures; so does starting
+    a turn with it while the Turn Tracker runs. One way on: moves at
+    once; a fork: waits, and the Me tab / sheet asks which room. After
+    the Throne (counts as completed) the next venture starts again.
+    "Back a room" undoes one room, "Skip" drops waiting ventures.
+    Requests `/act?p=N&uc=venture|back|skip|<room 1..9>`. State JSON per
+    player: `uc` room, `ud` completed, `up` waiting; top level `cn`.
+    Moves with the player on "Move to another seat".
+  - Known gaps: "Undo pass" doesn't undo an upkeep venture, and life
+    "Undo" doesn't give the initiative back (same as the monarch);
+    use "Back a room".
 
 ## Next steps
 
+0. Build 0.1.07 (game.cpp/api.cpp/page.h changed; the .ino didn't).
+   First boot logs `no saved game: new game` once (the save layout
+   changed). Try: Rad/Speed, a custom counter, take the initiative and
+   walk the Undercity to the Throne.
 1. (done) v0.1.05 released, so its board code compiled.
 2. The board (0.1.04) updates to 0.1.05 with Check for updates. This uses
    the GitHub API path: look for `[ota] latest release 0.1.05 (running
@@ -97,7 +122,8 @@ tag is the same number with a v (`v0.1.04`).
 
 On the PC (`test/build.sh` builds `test/mini-host` from the real game and
 API code, with address/undefined-behaviour checks):
-- `test/test_game.py`: 23 rule tests. Life, group changes and teams,
+- `test/test_game.py`: 27 rule tests (0.1.07 added rad/speed, custom
+  counters, Undercity path, Undercity steal/upkeep/move). Life, group changes and teams,
   commander and partner damage, counters, elimination (0 life, 21
   commander, 10 poison) and bring-back undo, undo, results and stats,
   names and colours, Turn Tracker and timers, random first player,
@@ -105,7 +131,8 @@ API code, with address/undefined-behaviour checks):
   seats, bring back after a move), life chart, reboot, dice, Planechase,
   version compare.
 - `test/test_page.py`: headless Chrome at 390x844, every tab, no JS
-  errors; seating screen (add, seat, move, swap, clear); Me tab move;
+  errors; Rad/Speed rows, adding a custom counter, Undercity from the
+  Game tab, the sheet and the Me tab's room choice; seating screen (add, seat, move, swap, clear); Me tab move;
   seat order 1 top left then clockwise for 1 to 8 players; every update
   path with GitHub and the board faked (board pull, too big, low memory,
   phone download, no release yet, file picker). Fake board answers via

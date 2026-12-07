@@ -106,7 +106,15 @@ canvas{width:100%;background:#0b0b16;border-radius:8px}
 
 <div id="sheet" onclick="if(event.target.id=='sheet')closeS()"><div id="sh"></div></div>
 <script>
-const CN=["Cmdr tax","Partner tax","Poison","Experience","Energy","Storm","Treasure","City's Blessing"];
+const CN=["Cmdr tax","Partner tax","Poison","Experience","Energy","Storm","Treasure","City's Blessing","Rad","Speed"];
+/* counter k's name: built in, or one the table named (S.cn, slots 10..13) */
+const cName=k=>k<10?CN[k]:((S&&S.cn&&S.cn[k-10])||'');
+function cBadges(p){let b=[];p.c.forEach((v,k)=>{if(v>0)b.push(k==7?'City':cName(k)+' '+v);});return b;}
+/* Undercity: room names, short names, what each room does, where it leads (0 = not in it; after the Throne you start again) */
+const UR=['','Secret Entrance','Forge','Lost Well','Trap!','Arena','Stash','Archives','Catacombs','Throne of the Dead Three'];
+const US=['','Entrance','Forge','Well','Trap','Arena','Stash','Archives','Catacombs','Throne'];
+const UE=['','Search your library for a basic land, put it in your hand, shuffle.','Put two +1/+1 counters on target creature.','Scry 2.','Target player loses 5 life.','Goad target creature.','Create a Treasure token.','Draw a card.','Create a 4/1 black Skeleton creature token with menace.','Reveal your top ten cards, put a creature card from them onto the battlefield with three +1/+1 counters; it has hexproof until your next turn. Shuffle.'];
+const UX=[[1],[2,3],[4,5],[5,6],[7],[7,8],[8],[9],[9],[1]];
 const RN=['None','Eliminated','Scooped','Won'],TN=['–','A','B','C','D'],CLK=[0,10,15,20,25,30,45];
 /* Seat positions on a 320x240 table: [x,y,w,h]. Seat 1 is top left, then
    clockwise (along the top, down the right, back along the bottom). */
@@ -142,9 +150,9 @@ function setTab(t){tab=t;SS('knobbyTab',t);window.scrollTo(0,0);
 function stripTx(){const a=S.active>=0&&S.players[S.active]?esc(S.players[S.active].name):'';
  return S.turn>0?`<span>${a?'<b>'+a+'</b>: '+fmt(S.this_ms):''}</span><b>${S.paused?'⏸ ':''}Turn ${S.turn}: ${fmt(a?S.round_ms:S.this_ms)}</b><span>Total: ${fmt(S.game_ms)}</span>`:'<span style="opacity:.6">Timer off</span>';}
 function setMe(i){me=i;SS('knobbyMe',me);if(S)draw();}
-function badges(i,p){let b=[];p.c.forEach((v,k)=>{if(v>0)b.push(k==7?'City':CN[k]+' '+v);});
+function badges(i,p){let b=cBadges(p);if(p.up>0)b.unshift('Undercity: pick a room');else if(p.uc)b.unshift('Undercity: '+UR[p.uc]);
  if(S.monarch==i)b.unshift('♛ Monarch');if(S.initiative==i)b.unshift('Initiative');if(p.r)b.unshift(RN[p.r]);return b;}
-function tileHTML(i,p){let b=[];p.c.forEach((v,k)=>{if(v>0)b.push(k==7?'City':CN[k]+' '+v);});
+function tileHTML(i,p){let b=cBadges(p);if(p.up>0)b.unshift('UC: pick!');else if(p.uc)b.unshift('UC: '+US[p.uc]);
  if(S.monarch==i)b.unshift('♛');if(S.initiative==i)b.unshift('Init');if(p.r==3)b.unshift('Won');
  let t='';if(S.tracker&&S.turn>0){t=S.clock>0?fmt(Math.max(0,S.clock*60000-p.t)):fmt(p.t);}
  return `<div class="n">${(S.active==i?'▶ ':'')+(i==me?'★ ':'')+esc(p.name)}${p.team?' ('+p.team+')':''}</div>
@@ -181,6 +189,7 @@ function drawMe(){const n=S.players.length,m=$('mev');
  <div class="pmrow"><button style="font-size:16px" onclick="sheet(${me})">Damage, counters &amp; more</button><button style="font-size:16px" onclick="GM=0;setTab('game')">Drain / group</button></div></div>`;
  if(n>1)h+=`<div class="bar" onclick="if(S.turn>0)act('pass=1')">${stripTx()}</div>`;
  if(mine)h+=`<div class="pmrow"><button class="go" style="font-size:20px" onclick="act('pass=1')">Pass turn</button></div>`;
+ if(p.up>0)h+=`<div class="sec" style="margin:8px 0 0">${ucHTML(me,p)}</div>`;
  h+='<div id="others">'+S.players.map((q,i)=>i==me?'':`<div class="o${q.out?' out':''}" onclick="sheet(${i})" style="background:${q.color};color:${q.text}"><div>${S.active==i?'▶ ':''}${S.monarch==i?'♛ ':''}${esc(q.name)}</div><b>${q.life}</b></div>`).join('')+'</div>';
  h+=`<div class="row" style="justify-content:center;margin-top:8px"><button onclick="moveSheet()">Move to another seat</button><button onclick="setMe(-1)">I'm not this player</button></div>`;
  m.innerHTML=h;}
@@ -203,8 +212,9 @@ function grpHTML(){const P=S.players,mine=me>=0&&me<P.length;if(!mine&&GM<2)GM=2
 function drawGame(){const P=S.players;
  const hold=(k,cur)=>'<div class="row">'+P.map((p,i)=>pb(i,p,cur==i,`act('${k}=${cur==i?-1:i}')`)).join('')+`<button class="${cur<0?'sel':''}" onclick="act('${k}=-1')">Nobody</button></div>`;
  let h=grpHTML()+`<div class="sec"><h3>♛ Monarch</h3>${hold('monarch',S.monarch)}</div>
- <div class="sec"><h3>Initiative</h3>${hold('initiative',S.initiative)}</div>
+ <div class="sec"><h3>Initiative</h3>${hold('initiative',S.initiative)}<p class="hint" style="text-align:left;margin:4px 0 0">Taking it (or starting your turn with it, with the Turn Tracker on) ventures into Undercity. ${P.map((p,i)=>p.uc||p.up?`<a href="#" style="color:#80cbc4" onclick="sheet(${i});return false">${esc(p.name)}: ${p.up?'pick a room':US[p.uc]}</a>`:'').filter(x=>x).join(' · ')}</p></div>
  <div class="sec"><h3>Day / Night</h3><div class="row">${['Off','☀ Day','☾ Night'].map((t,k)=>`<button class="${S.dn==k?'sel':''}" onclick="act('dn=${k}')">${t}</button>`).join('')}</div></div>
+ ${customHTML()}
  <div class="sec"><h3>Who goes first</h3><div class="row"><button class="go" onclick="if(S.turn<=0||confirm('Restart the turn timer with a random first player?'))rnd('first=1','Choosing...','gres')">Random first player</button></div><div id="gres" class="res">${esc(GR)}</div></div>
  <div class="sec"><h3>Results</h3>`;
  P.forEach((p,i)=>{h+=`<div class="st"><button class="sw" style="background:${p.color}"></button><span class="nm">${esc(p.name)}${p.out?' (out)':''}</span><span></span></div><div class="row" style="margin:0 0 8px">`+
@@ -380,8 +390,26 @@ function sheet(i,keep){if(!S||!S.players[i])return;open=i;kind='p';const p=S.pla
   h+=`<div class="g"><span>${esc(q.name)}</span><button onclick="act('t=${i}&s=${s}&pt=0&d=-1')">−</button><b>${cd[0]}</b><button onclick="act('t=${i}&s=${s}&pt=0&d=1')">+</button></div>`;
   if(q.pt)h+=`<div class="g"><span>${esc(q.name)}'s partner</span><button onclick="act('t=${i}&s=${s}&pt=1&d=-1')">−</button><b>${cd[1]}</b><button onclick="act('t=${i}&s=${s}&pt=1&d=1')">+</button></div>`;});
  h+=`<h3>Counters</h3>`;
- p.c.forEach((v,k)=>{h+=`<div class="g"><span>${CN[k]}</span><button onclick="act('p=${i}&c=${k}&d=-1')">−</button><b>${k==7?(v?'Yes':'-'):v}</b><button onclick="act('p=${i}&c=${k}&d=1')">+</button></div>`;});
+ p.c.forEach((v,k)=>{const nm=cName(k);if(!nm)return;h+=`<div class="g"><span>${esc(nm)}</span><button onclick="act('p=${i}&c=${k}&d=-1')">−</button><b>${k==7?(v?'Yes':'-'):v}</b><button onclick="act('p=${i}&c=${k}&d=1')">+</button></div>`;});
+ if((S.cn||[]).some(x=>!x))h+=`<div class="row"><button onclick="newCounter()">+ Custom counter</button></div>`;
+ h+=ucHTML(i,p);
  showS(h,keep);}
+/* Undercity for seat i: where they are, and the rooms they can go to next */
+function ucHTML(i,p){const r=p.uc,go=UX[r]||[1];
+ let h=`<h3>Undercity${p.ud?` <span style="opacity:.6;font-size:12px">(completed ${p.ud}×)</span>`:''}</h3>`;
+ h+=r?`<p class="hint" style="text-align:left;margin:0 0 6px"><b>${UR[r]}</b>: ${UE[r]}${r==9?' Dungeon complete.':''}</p>`:'<p class="hint" style="text-align:left;margin:0 0 6px">Not in the dungeon. Taking the initiative ventures in.</p>';
+ if(p.up>0)h+=`<p class="hint" style="text-align:left;margin:0 0 6px;color:#ffd54f">Venture${p.up>1?' ('+p.up+' waiting)':''}: pick the next room.</p>`;
+ h+='<div class="row">'+go.map(n=>`<button class="${p.up>0?'go':''}" onclick="act('p=${i}&uc=${n}')">${r==0||r==9?'Enter':'Go to'} ${UR[n]}</button>`).join('');
+ if(r)h+=`<button onclick="act('p=${i}&uc=back')">Back a room</button>`;
+ if(p.up>0)h+=`<button onclick="act('p=${i}&uc=skip')">Skip</button>`;
+ return h+'</div>';}
+function newCounter(){const k=(S.cn||[]).findIndex(x=>!x);if(k<0)return;const t=prompt('Name the new counter (everyone at the table gets it)','');
+ if(t&&t.trim())act('cname='+k+'&name='+encodeURIComponent(t.trim()));}
+function renameCounter(k){const t=prompt('New name',S.cn[k]);if(t&&t.trim())act('cname='+k+'&name='+encodeURIComponent(t.trim()));}
+function customHTML(){const C=S.cn||[];let h='<div class="sec"><h3>Custom counters</h3><p class="hint" style="text-align:left;margin:0 0 6px">Every player gets these in their counters. Kept for the next game.</p>';
+ C.forEach((c,k)=>{if(!c)return;h+=`<div class="row"><span style="flex:1">${esc(c)}</span><button onclick="renameCounter(${k})">Rename</button><button class="warn" onclick="if(confirm('Remove this counter from every player?'))act('cname=${k}&name=')">Remove</button></div>`;});
+ if(C.some(x=>!x))h+='<div class="row"><button onclick="newCounter()">+ Custom counter</button></div>';else h+='<p class="hint" style="text-align:left;margin:0">All 4 slots used.</p>';
+ return h+'</div>';}
 function back(i){if(kind!='p'&&open>=0&&tab!='setup')sheet(i);else closeS();}
 function nameSheet(i){open=i;kind='n';const p=S.players[i];
  const go=()=>`(function(){const v=$('nmi').value.trim();if(v)act('p=${i}&name='+encodeURIComponent(v)).then(()=>back(${i}));})()`;

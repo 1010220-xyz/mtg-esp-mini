@@ -286,7 +286,7 @@ def moving_seats_takes_everything(h):
     m = {0: 0, 1: 3, 2: 2, 3: 1}
     P0, P1 = before["players"], after["players"]
     for i in range(4):
-        for k in ("name", "life", "c", "pt", "tm", "team", "color", "out", "r", "ci", "lc", "t"):
+        for k in ("name", "life", "c", "pt", "tm", "team", "color", "out", "r", "ci", "lc", "t", "uc", "ud", "up"):
             assert P1[m[i]][k] == P0[i][k], (i, k, P0[i][k], P1[m[i]][k])
         for s_ in range(4):                 # damage s_ dealt to i, both renumbered
             assert P1[m[i]]["cmd"][m[s_]] == P0[i]["cmd"][s_], (i, s_)
@@ -416,6 +416,94 @@ def json_is_valid_everywhere(h):
     for path in ["/state", "/chart", "/lists", "/plane", "/settings"]:
         json.loads(h.get(path)[1])
     assert h.state()["players"][0]["name"] == 'Q"uo\\te<b>'
+
+
+@test
+def rad_and_speed(h):
+    h.act("p=0&c=8&d=5")                # rad
+    h.act("p=0&c=9&d=3")
+    h.act("p=0&c=9&d=3")                # speed stops at 4
+    c = h.state()["players"][0]["c"]
+    assert len(c) == 14 and c[8] == 5 and c[9] == 4
+
+
+@test
+def custom_counters(h):
+    assert h.state()["cn"] == ["", "", "", ""]
+    h.act("p=1&c=10&d=1")               # no name yet: ignored
+    assert h.state()["players"][1]["c"][10] == 0
+    h.act("cname=0&name=" + urllib.parse.quote("  Lore  "))
+    h.act("cname=2&name=Charge")
+    h.act("p=1&c=10&d=2")
+    h.act("p=1&c=12&d=1")
+    s = h.state()
+    assert s["cn"] == ["Lore", "", "Charge", ""]
+    assert s["players"][1]["c"][10] == 2 and s["players"][1]["c"][12] == 1
+    assert h.get("/_reboot")[1] == "ok"
+    s = h.state()
+    assert s["cn"][0] == "Lore" and s["players"][1]["c"][10] == 2
+    h.act("newgame=1")                  # names stay, counts start over
+    s = h.state()
+    assert s["cn"] == ["Lore", "", "Charge", ""] and s["players"][1]["c"][10] == 0
+    h.act("p=1&c=12&d=3")
+    h.act("cname=2&name=")              # removing clears it on every seat
+    s = h.state()
+    assert s["cn"][2] == "" and s["players"][1]["c"][12] == 0
+
+
+def uc(h, p):
+    q = h.state()["players"][p]
+    return q["uc"], q["ud"], q["up"]
+
+
+@test
+def undercity_path(h):
+    h.act("initiative=0")               # taking the initiative: Secret Entrance
+    assert uc(h, 0) == (1, 0, 0)
+    h.act("p=0&uc=venture")             # a fork: waits for a choice
+    assert uc(h, 0) == (1, 0, 1)
+    h.act("p=0&uc=4")                   # Trap! is not next to the Entrance
+    assert uc(h, 0) == (1, 0, 1)
+    h.act("p=0&uc=3")                   # Lost Well
+    assert uc(h, 0) == (3, 0, 0)
+    h.act("p=0&uc=6")                   # a manual venture: Stash
+    h.act("p=0&uc=venture")             # only one way: Catacombs at once
+    assert uc(h, 0) == (8, 0, 0)
+    h.act("p=0&uc=venture")             # Throne: complete
+    assert uc(h, 0) == (9, 1, 0)
+    h.act("p=0&uc=back")                # undo the Throne
+    assert uc(h, 0) == (8, 0, 0)
+    h.act("p=0&uc=venture")
+    h.act("p=0&uc=venture")             # after the Throne, a new run
+    assert uc(h, 0) == (1, 1, 0)
+    h.act("p=0&uc=venture")
+    h.act("p=0&uc=skip")
+    assert uc(h, 0) == (1, 1, 0)
+    h.act("initiative=0")               # taking it again ventures again
+    assert uc(h, 0) == (1, 1, 1)
+    assert h.get("/_reboot")[1] == "ok"
+    assert uc(h, 0) == (1, 1, 1)
+    h.act("newgame=1")
+    assert uc(h, 0) == (0, 0, 0) and h.state()["initiative"] == -1
+
+
+@test
+def undercity_steal_and_upkeep(h):
+    h.act("initiative=1")               # seat 1 at the Entrance
+    h.act("t=1&s=2&pt=0&d=3")           # seat 2 hits seat 1: takes it, ventures
+    s = h.state()
+    assert s["initiative"] == 2 and uc(h, 2) == (1, 0, 0) and uc(h, 1) == (1, 0, 0)
+    h.act("t=2&s=0&pt=0&d=-3")          # taking damage back is not a hit
+    assert h.state()["initiative"] == 2
+    h.act("tracker=1")                  # seat 0's turn
+    h.act("pass=1")                     # seat 1: nothing
+    assert uc(h, 1) == (1, 0, 0)
+    h.act("pass=1")                     # seat 2 starts its turn with it: venture
+    assert uc(h, 2) == (1, 0, 1)
+    h.act("p=2&uc=2")
+    assert uc(h, 2) == (2, 0, 0)
+    h.act("swap=2&with=0")              # moves with the player
+    assert uc(h, 0) == (2, 0, 0) and uc(h, 2) == (0, 0, 0) and h.state()["initiative"] == 0
 
 
 @test

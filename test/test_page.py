@@ -41,7 +41,8 @@ def main():
             # (net::ERR_FAILED / 404: the test blocking or faking GitHub on purpose)
             pg.on("console", lambda m: m.type == "error" and "net::ERR_FAILED" not in m.text and "status of 404" not in m.text
                   and errors.append("console: %s" % m.text))
-            pg.on("dialog", lambda d: d.accept("1") if d.type == "prompt" else d.accept())
+            answer = ["1"]                    # what the next prompt() gets
+            pg.on("dialog", lambda d: d.accept(answer[0]) if d.type == "prompt" else d.accept())
             pg.goto(URL + "/")
             pg.wait_for_selector("#tbl .t")
 
@@ -109,6 +110,47 @@ def main():
             pg.wait_for_timeout(300)
             shot("3-sheet")
             pg.click("#sh button:has-text('Close')")
+
+            # Rad, speed and a custom counter (named from a seat's sheet)
+            pg.locator("#tbl .t").nth(3).click()
+            pg.wait_for_selector("#sh:has-text('Rad')")
+            assert "Speed" in pg.inner_text("#sh")
+            answer[0] = "Lore"
+            pg.click("#sh button:has-text('+ Custom counter')")
+            pg.wait_for_selector("#sh .g:has-text('Lore')")
+            pg.locator("#sh .g:has-text('Lore') button:has-text('+')").click()
+            pg.wait_for_timeout(300)
+            st = json.loads(get("/state"))
+            assert st["cn"][0] == "Lore" and st["players"][3]["c"][10] == 1
+            assert "Lore 1" in pg.inner_text("#tbl")
+            pg.click("#sh button:has-text('Close')")
+
+            # Undercity: take the initiative on the Game tab, pick rooms on the sheet and the Me tab
+            tab("game")
+            assert "Custom counters" in pg.inner_text("#p-game") and "Lore" in pg.inner_text("#p-game")
+            pg.locator(".sec:has(h3:text-is('Initiative')) .row button").nth(0).click()
+            pg.wait_for_timeout(300)
+            assert json.loads(get("/state"))["players"][0]["uc"] == 1
+            tab("table")
+            assert "UC: Entrance" in pg.inner_text("#tbl")
+            pg.locator("#tbl .t").nth(0).click()
+            pg.wait_for_selector("#sh:has-text('Secret Entrance')")
+            pg.click("#sh button:has-text('Go to Lost Well')")
+            pg.wait_for_selector("#sh:has-text('Scry 2')")
+            shot("3b-undercity")
+            pg.click("#sh button:has-text('Close')")
+            get("/act?p=0&uc=venture")           # a fork: the Me tab asks
+            pg.evaluate("setMe(0)")
+            tab("me")
+            pg.wait_for_selector("#mev:has-text('pick the next room')")
+            shot("3c-undercity-me")
+            pg.click("#mev button:has-text('Go to Stash')")
+            pg.wait_for_timeout(300)
+            p0 = json.loads(get("/state"))["players"][0]
+            assert p0["uc"] == 6 and p0["up"] == 0
+            get("/act?newgame=1")
+            pg.evaluate("setMe(-1)")
+            tab("table")
 
             # Me
             tab("me")
