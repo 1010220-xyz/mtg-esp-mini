@@ -128,6 +128,9 @@ tag is the same number with a v (`v0.1.04`).
     the user didn't want it on the Table). On home Wi-Fi it shows the
     network, address and .local name to give everyone instead (from
     /settings). Test host: `/_sethome?ip=X&ssid=Y`.
+  - Game tab, Group life change: the −5/−1/+1/+5 buttons set one amount
+    from −99 to +99 (shown +3 / −3), and a single "Submit" button applies
+    it (was: amount 1-99 with Lose / Gain buttons). 0 does nothing.
   - Turn section (Table tab), the user's order: Pass turn, Undo pass,
     Next round / Start timer, Pause, Stop / Turn Tracker.
   - Saved game: 5,644 bytes (was 4,520 at 8 seats); /state for 10 seats
@@ -177,7 +180,8 @@ API code, with address/undefined-behaviour checks):
   seats, bring back after a move), life chart, reboot, dice, Planechase,
   version compare.
 - `test/test_page.py`: headless Chrome at 390x844, every tab, no JS
-  errors; Turn button order; 9-10 players (Setup warning, none on the
+  errors; group life change (amount below 0, Submit, stops at −99, 0 does
+  nothing); Turn button order; 9-10 players (Setup warning, none on the
   Table, home Wi-Fi address on Setup,
   P10 empty on the seating screen, 10 seats drawn); commander name (set, shown on the tile, tap opens Scryfall without
   changing life or opening the sheet, the strip beside it still takes

@@ -240,7 +240,33 @@ def main():
 
             # Game
             tab("game")
-            pg.click("#p-game button:has-text('Lose 1')")
+            # Group life change: -/+ set an amount (it can go below 0), Submit applies it
+            G = "#p-game .sec:has(h3:text-is('Group life change')) "
+            L0 = [p["life"] for p in json.loads(get("/state"))["players"]]   # seat 1 is me: opponents change
+            def opp():
+                return [p["life"] - L0[i] for i, p in enumerate(json.loads(get("/state"))["players"])]
+            pg.click(G + "button:text-is('Opponents')")
+            pg.click(G + "button:has-text('Submit +1')")
+            pg.wait_for_timeout(300)
+            assert opp() == [0, 1, 1, 1], opp()
+            pg.click(G + "button:text-is('−1')")
+            pg.click(G + "button:text-is('−1')")         # +1 -> 0 -> -1
+            pg.click(G + "button:text-is('−5')")         # -6
+            assert pg.inner_text(G + ".num") == "−6"
+            pg.click(G + "button:has-text('Submit −6')")
+            pg.wait_for_timeout(300)
+            assert opp() == [0, -5, -5, -5], opp()
+            for _ in range(25):
+                pg.click(G + "button:text-is('−5')")
+            assert pg.inner_text(G + ".num") == "−99"     # stops at -99
+            for _ in range(20):
+                pg.click(G + "button:text-is('+5')")
+            assert pg.inner_text(G + ".num") == "+1"
+            pg.click(G + "button:text-is('−1')")         # 0: Submit does nothing
+            pg.click(G + "button:has-text('Submit 0')")
+            pg.wait_for_timeout(300)
+            assert opp() == [0, -5, -5, -5], opp()
+            pg.click(G + "button:text-is('+1')")
             pg.click("#p-game button:has-text('Random first player')")
             pg.wait_for_timeout(2500)
             assert "goes first" in pg.inner_text("#gres")

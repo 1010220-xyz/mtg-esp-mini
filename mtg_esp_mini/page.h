@@ -223,16 +223,18 @@ function drawMe(){const n=S.players.length,m=$('mev');
 /* group life change, like the display's "hold: All" screen */
 function grpHits(){const P=S.players,mine=me>=0&&me<P.length,t=mine?P[me].tm:0;
  return P.map((p,i)=>{if(p.out)return 0;if(i==me&&GM!=2)return 0;if(GM==0&&i!=me&&t&&p.tm==t)return 0;return 1;});}
-function ga(d){GA=Math.min(99,Math.max(1,GA+d));draw();}
-function grp(sign){act('grp='+GM+'&p='+me+'&d='+(sign*GA));}
+/* the amount goes from -99 to +99: below 0 is a loss, above 0 a gain */
+function ga(d){GA=Math.min(99,Math.max(-99,GA+d));draw();}
+function grp(){if(GA)act('grp='+GM+'&p='+me+'&d='+GA);}
 function grpHTML(){const P=S.players,mine=me>=0&&me<P.length;if(!mine&&GM<2)GM=2;
  const hit=grpHits(),who=P.filter((p,i)=>hit[i]).map(p=>esc(p.name)).join(', ')||'nobody';
  let h='<div class="sec"><h3>Group life change</h3>';
  if(!mine)h+='<p class="hint" style="text-align:left;margin:0 0 6px">Pick your seat on the Me tab to leave yourself out.</p>';
  h+='<div class="row">'+['Opponents','Everyone but me','Everyone'].map((t,k)=>{const off=!mine&&k<2;
   return `<button class="${GM==k?'sel':''}${off?' dim':''}" onclick="${off?'':'GM='+k+';draw()'}">${t}</button>`;}).join('')+'</div>';
- h+=`<div class="row" style="justify-content:center"><button onclick="ga(-5)">−5</button><button onclick="ga(-1)">−1</button><span class="num">${GA}</span><button onclick="ga(1)">+1</button><button onclick="ga(5)">+5</button></div>
- <div class="row"><button class="warn" style="flex:1" onclick="grp(-1)">Lose ${GA}</button><button class="go" style="flex:1" onclick="grp(1)">Gain ${GA}</button></div>
+ const sg=GA>0?'+'+GA:GA<0?'−'+(-GA):'0';
+ h+=`<div class="row" style="justify-content:center"><button onclick="ga(-5)">−5</button><button onclick="ga(-1)">−1</button><span class="num" style="min-width:3ch;text-align:center;color:${GA<0?'#ff8a80':GA>0?'#b9f6ca':'inherit'}">${sg}</span><button onclick="ga(1)">+1</button><button onclick="ga(5)">+5</button></div>
+ <div class="row"><button class="go${GA?'':' dim'}" style="flex:1" onclick="grp()">Submit ${sg}</button></div>
  <p class="hint" style="text-align:left;margin:4px 0 0">Hits: ${who}</p></div>`;return h;}
 function drawGame(){const P=S.players;
  const hold=(k,cur)=>'<div class="row">'+P.map((p,i)=>pb(i,p,cur==i,`act('${k}=${cur==i?-1:i}')`)).join('')+`<button class="${cur<0?'sel':''}" onclick="act('${k}=-1')">Nobody</button></div>`;
