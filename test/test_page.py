@@ -78,6 +78,15 @@ def main():
             side(0, "right")
             assert '"life":39' in get("/state")
             assert not pg.locator("#sheet").is_visible()
+            # the middle zone stays the same width for 1 and 2 digits
+            def midw(): return round(pg.locator("#tbl .t").nth(0).locator(".l").bounding_box()["width"], 1)
+            w40 = midw()
+            get("/act?p=0&d=-20"); get("/act?p=0&d=-14"); pg.wait_for_timeout(1200)
+            assert '"life":5' in get("/state"), get("/state")
+            assert midw() == w40, (midw(), w40)
+            shot("1b-table-5")
+            get("/act?p=0&d=20"); get("/act?p=0&d=14"); pg.wait_for_timeout(1200)
+            assert midw() == w40
             shot("1-table")
             side(1, "mid")
             pg.wait_for_selector("#sheet", state="visible")

@@ -66,7 +66,10 @@ tag is the same number with a v (`v0.1.04`).
   life number. Tap anywhere left of the number (full height) for −1,
   right of it for +1 (a quick flash shows which side), on the number
   for the seat's sheet. Faint − and + marks at the edges. (`tileTap` in
-  page.h; the page test taps both sides and the middle.)
+  page.h; the page test taps both sides and the middle.) The middle zone
+  is a fixed width, a little wider than two digits (`.t .l` min-width
+  2.3ch with tabular digits), so it doesn't shrink at 9 life or less;
+  only 3+ characters (100, -10) widen it. Tested at 39 and 5 life.
 
 ## Next steps
 

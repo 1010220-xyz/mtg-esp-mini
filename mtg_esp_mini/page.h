@@ -20,7 +20,8 @@ nav button.on{background:#2e6b8a}
 .t{position:absolute;border:1px solid #000;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .t.out{opacity:.35}.t.me{box-shadow:inset 0 0 0 3px #fff}
 .t .n{position:absolute;top:3px;left:0;right:0;text-align:center;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
-.t .l{font-weight:800;line-height:1}.t .tm{font-size:12px;opacity:.9}.t .bd{font-size:10px;opacity:.85;text-align:center;padding:0 2px}
+/* the number's tap zone is a fixed width, a bit wider than two digits (ch = one digit with tabular-nums); only 3+ characters grow it */
+.t .l{font-weight:800;line-height:1;font-variant-numeric:tabular-nums;min-width:2.3ch;text-align:center}.t .tm{font-size:12px;opacity:.9}.t .bd{font-size:10px;opacity:.85;text-align:center;padding:0 2px}
 /* tap left of the life number = -1, right of it = +1, the number itself = the seat's sheet */
 .t .pm{position:absolute;top:0;bottom:0;display:flex;align-items:center;font-size:26px;font-weight:700;opacity:.45;pointer-events:none;padding:0 6px}
 .t .fl{position:absolute;top:0;bottom:0;background:rgba(255,255,255,.28);pointer-events:none;animation:fl .35s forwards}
