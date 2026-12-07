@@ -125,6 +125,22 @@ def main():
             assert "Lore 1" in pg.inner_text("#tbl")
             pg.click("#sh button:has-text('Close')")
 
+            # Card lookup: opens Scryfall in a new tab (faked here: no internet in tests)
+            pg.context.route("https://scryfall.com/**", lambda r: r.fulfill(status=200, body="scryfall", content_type="text/plain"))
+            tab("tools")
+            pg.click("#cardf button")                # empty: nothing opens
+            pg.wait_for_timeout(300)
+            assert len(pg.context.pages) == 1
+            pg.fill("#cardq", "Sol Ring")
+            with pg.context.expect_page() as newtab:
+                pg.press("#cardq", "Enter")
+            card = newtab.value
+            card.wait_for_load_state()
+            assert card.url == "https://scryfall.com/search?q=Sol+Ring", card.url
+            card.close()
+            shot("3a-card-lookup")
+            tab("table")
+
             # Undercity: take the initiative on the Game tab, pick rooms on the sheet and the Me tab
             tab("game")
             assert "Custom counters" in pg.inner_text("#p-game") and "Lore" in pg.inner_text("#p-game")

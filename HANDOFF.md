@@ -88,6 +88,13 @@ tag is the same number with a v (`v0.1.04`).
     Requests `/act?p=N&uc=venture|back|skip|<room 1..9>`. State JSON per
     player: `uc` room, `ud` completed, `up` waiting; top level `cn`.
     Moves with the player on "Move to another seat".
+  - Card lookup (top of Tools): type a card name, Search opens
+    `https://scryfall.com/search?q=<name>` in a new tab (a plain form
+    with target=_blank, no board code; one match goes straight to the
+    card with rulings). Needs internet on the phone (mobile data while on
+    the hotspot, or home Wi-Fi). Not checked: whether a phone's sign-in
+    pop-up window (the captive portal sheet) opens new tabs; in a normal
+    browser it does.
   - Known gaps: "Undo pass" doesn't undo an upkeep venture, and life
     "Undo" doesn't give the initiative back (same as the monarch);
     use "Back a room".
@@ -131,7 +138,8 @@ API code, with address/undefined-behaviour checks):
   seats, bring back after a move), life chart, reboot, dice, Planechase,
   version compare.
 - `test/test_page.py`: headless Chrome at 390x844, every tab, no JS
-  errors; Rad/Speed rows, adding a custom counter, Undercity from the
+  errors; card lookup (empty does nothing, Enter opens the Scryfall
+  search in a new tab, Scryfall faked); Rad/Speed rows, adding a custom counter, Undercity from the
   Game tab, the sheet and the Me tab's room choice; seating screen (add, seat, move, swap, clear); Me tab move;
   seat order 1 top left then clockwise for 1 to 8 players; every update
   path with GitHub and the board faked (board pull, too big, low memory,

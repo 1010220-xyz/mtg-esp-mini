@@ -1,6 +1,7 @@
 /* MTG-ESP Mini: the phone page. Started as a copy of MTG-ESP's page
    (knobby_web.cpp) so both look and work the same; changes: no display
-   settings (Setup > Device instead), Interplanar Tunnel picks here. */
+   settings (Setup > Device instead), Interplanar Tunnel picks here,
+   seating screen, Undercity, custom counters, card lookup (Scryfall). */
 #ifndef MINI_PAGE_H
 #define MINI_PAGE_H
 
@@ -88,6 +89,11 @@ canvas{width:100%;background:#0b0b16;border-radius:8px}
 <div id="p-game"></div>
 
 <div id="p-tools">
+<div class="sec"><h3>Card lookup</h3>
+<form id="cardf" class="row" action="https://scryfall.com/search" method="get" target="_blank" rel="noopener" onsubmit="return $('cardq').value.trim()!=''">
+<input id="cardq" name="q" placeholder="Card name" autocomplete="off" autocapitalize="words" enterkeyhint="search" style="flex:1;min-width:0">
+<button class="go" type="submit">Search</button></form>
+<p class="hint" style="text-align:left;margin:0">Opens Scryfall in a new tab (text, rulings, legality). The phone needs internet, e.g. mobile data.</p></div>
 <div class="sec"><h3>Dice &amp; Random</h3>
 <div class="row"><select id="dn"></select><select id="ds"></select><button class="go" onclick="rnd('dice='+$('dn').value+'&sides='+$('ds').value,'Rolling...')">Roll</button>
 <button onclick="rnd('coin=1','Flipping coin...')">Flip coin</button></div>
