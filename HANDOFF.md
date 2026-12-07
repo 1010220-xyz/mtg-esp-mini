@@ -27,6 +27,13 @@ https://github.com/1010220-xyz/mtg-esp-mini, branch `main`.
 - Plain language: the user isn't a firmware developer.
 - Keep compiled libraries and build caches (the workflows cache the core
   and its compiled objects).
+- Before pushing (and before writing version info in this file), check
+  GitHub for the latest release and tags, since the user builds and
+  releases outside the chat: `gh api repos/1010220-xyz/mtg-esp-mini/releases/latest`
+  and `gh api repos/1010220-xyz/mtg-esp-mini/tags` (`gh release list`
+  doesn't work from the cloud workspace). If `MINI_VERSION` is already
+  released or tagged, bump it to the next number and move the new
+  changes under that version here.
 - Update this file with every version. Suggest a new chat when one gets
   long, and offer to update this file first.
 
@@ -70,8 +77,8 @@ tag is the same number with a v (`v0.1.04`).
   is a fixed width, a little wider than two digits (`.t .l` min-width
   2.3ch with tabular digits), so it doesn't shrink at 9 life or less;
   only 3+ characters (100, -10) widen it. Tested at 39 and 5 life.
-- 0.1.07: **built by the user** (2026-12-07), not released; board results
-  not in yet. Includes the 0.1.06 table taps. **The saved game
+- 0.1.07: **tagged** (v0.1.07, commit 200e44d; built by the user
+  2026-12-07); board results not in yet. Includes the 0.1.06 table taps. **The saved game
   is reset once** (game save version 1 -> 2; settings, saved names and
   stats are kept; the user said there are no saved games to keep).
   - New counters: Rad (8), Speed (9, stops at 4).
@@ -99,7 +106,8 @@ tag is the same number with a v (`v0.1.04`).
   - Known gaps: "Undo pass" doesn't undo an upkeep venture, and life
     "Undo" doesn't give the initiative back (same as the monarch);
     use "Back a room".
-- 0.1.08: not built yet (current `main`). **The saved game is reset once
+- 0.1.08: **released** (v0.1.08, 2026-12-07, commit 0f59a0b); board
+  results not in yet. **The saved game is reset once
   more** coming from 0.1.07 (game save version 2 -> 3).
   - Commander names: each seat can have a commander and (with Partner
     on) a partner card name, up to 39 bytes (`gs.cmdr[p][0/1]`). Set on
@@ -148,6 +156,12 @@ tag is the same number with a v (`v0.1.04`).
     `pce`. The page refreshes the plane every 5 s while it's showing.
   - Turn section (Table tab), the user's order: Pass turn, Undo pass,
     Next round / Start timer, Pause, Stop / Turn Tracker.
+  - Saved game: 5,644 bytes (was 4,520 at 8 seats); /state for 10 seats
+    about 2.8 KB.
+  - Idea: remember a commander with each saved name (would change the
+    settings save, resetting saved names and stats once).
+- 0.1.09: not built yet (current `main`). Page and settings option only;
+  saved games and settings are kept (no format change).
   - Odd player counts (3, 5, 7, 9): "Odd player sits" picks where the
     extra seat goes, to match the real table: Right end (as before), Left
     end, Top side (one more seat along the top) or Bottom side. On the
@@ -164,16 +178,14 @@ tag is the same number with a v (`v0.1.04`).
     Results, or a seat's sheet) shows "Mark NAME as Won? (now: ...)";
     Cancel changes nothing. Tapping the result already set does nothing;
     Clear / None doesn't ask (it can be set again). Page only (`setRes`).
-  - Saved game: 5,644 bytes (was 4,520 at 8 seats); /state for 10 seats
-    about 2.8 KB.
-  - Idea: remember a commander with each saved name (would change the
-    settings save, resetting saved names and stats once).
 
 ## Next steps
 
-0. Build 0.1.08 (game.cpp/api.cpp/page.h changed; the .ino didn't).
-   First boot logs `no saved game: new game` once (the save layout
-   changed). Try: Rad/Speed, a custom counter, take the initiative and
+0. 0.1.08 is released; build 0.1.09 (adds the odd-seat choice and
+   result warnings; game.h/api.cpp/page.h changed). Coming from 0.1.07 or
+   earlier, first boot logs `no saved game: new game` once (0.1.08
+   changed the save layout). Try: with 5 players, Seat players → Odd player sits → Left end / Top
+   side; tap Won on a player and Cancel. Also Rad/Speed, a custom counter, take the initiative and
    walk the Undercity to the Throne, set a commander and tap its name on
    the Table tab. Try 9-10 players: the warning, then home Wi-Fi with
    phones on the house network.
