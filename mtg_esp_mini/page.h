@@ -21,7 +21,10 @@ nav button.on{background:#2e6b8a}
 .t.out{opacity:.35}.t.me{box-shadow:inset 0 0 0 3px #fff}
 .t .n{position:absolute;top:3px;left:0;right:0;text-align:center;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
 .t .l{font-weight:800;line-height:1}.t .tm{font-size:12px;opacity:.9}.t .bd{font-size:10px;opacity:.85;text-align:center;padding:0 2px}
-.t .pm{position:absolute;bottom:3px;width:34px;height:30px;border-radius:15px;border:0;background:rgba(0,0,0,.3);color:inherit;font-size:20px;font-weight:700;padding:0}
+/* tap left of the life number = -1, right of it = +1, the number itself = the seat's sheet */
+.t .pm{position:absolute;top:0;bottom:0;display:flex;align-items:center;font-size:26px;font-weight:700;opacity:.45;pointer-events:none;padding:0 6px}
+.t .fl{position:absolute;top:0;bottom:0;background:rgba(255,255,255,.28);pointer-events:none;animation:fl .35s forwards}
+@keyframes fl{to{opacity:0}}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:6px;background:#15151f;border:2px solid #333;padding:0 8px;font-size:13px;white-space:nowrap}
 .bar b{font-size:15px}#strip{position:absolute;left:0}
 #mev{margin:6px 8px}#mev .bar{height:36px;margin-top:8px;border-radius:10px}
@@ -72,7 +75,7 @@ canvas{width:100%;background:#0b0b16;border-radius:8px}
 <header><b>MTG-ESP Mini</b><a href="/wifi">Wi-Fi</a></header>
 <nav id="nav"><button data-t="table">Table</button><button data-t="me">Me</button><button data-t="game">Game</button><button data-t="tools">Tools</button><button data-t="setup">Setup</button></nav>
 
-<div id="p-table"><div id="tbl"></div><p class="hint">Tap a player for life, damage, counters, name, colour and result. Tap the timer bar to pass the turn.</p></div>
+<div id="p-table"><div id="tbl"></div><p class="hint">Tap left of a life total for −1, right of it for +1. Tap the number for damage, counters, name, colour and result. Tap the timer bar to pass the turn.</p></div>
 <div id="p-me"><div id="mev"></div></div>
 
 <div id="p-turn" class="sec"><h3>Turn</h3>
@@ -145,15 +148,22 @@ function tileHTML(i,p){let b=[];p.c.forEach((v,k)=>{if(v>0)b.push(k==7?'City':CN
  let t='';if(S.tracker&&S.turn>0){t=S.clock>0?fmt(Math.max(0,S.clock*60000-p.t)):fmt(p.t);}
  return `<div class="n">${(S.active==i?'▶ ':'')+(i==me?'★ ':'')+esc(p.name)}${p.team?' ('+p.team+')':''}</div>
  <div class="l">${p.life}</div><div class="tm">${t}</div><div class="bd">${b.join(' · ')}</div>
- <button class="pm" style="left:3px" onclick="event.stopPropagation();act('p=${i}&d=-1')">−</button>
- <button class="pm" style="right:3px" onclick="event.stopPropagation();act('p=${i}&d=1')">+</button>`;}
+ <div class="pm" style="left:0">−</div><div class="pm" style="right:0">+</div>`;}
+/* a tap on a seat: left of the life number takes 1, right of it adds 1,
+   on the number (its width, any height) opens the seat's sheet */
+function tileTap(e,i){const t=e.currentTarget,l=t.querySelector('.l');if(!l)return sheet(i);
+ const tr=t.getBoundingClientRect(),lr=l.getBoundingClientRect(),x=e.clientX;
+ const d=x<lr.left?-1:x>lr.right?1:0;if(!d)return sheet(i);
+ const f=document.createElement('div');f.className='fl';
+ f.style.cssText=d<0?`left:0;width:${lr.left-tr.left}px`:`right:0;width:${tr.right-lr.right}px`;t.appendChild(f);
+ act('p='+i+'&d='+d);}
 function drawTable(){const n=S.players.length,lay=L[Math.min(Math.max(n,1),8)],tb=$('tbl');
  const W=tb.clientWidth,H=Math.round(Math.min(W*0.9,innerHeight*0.6)),ST=n>1?36:0;tb.style.height=H+'px';
  let h='',full=W;lay.forEach(r=>{if(r[3]>=240)full=Math.min(full,r[0]*W/320);});
  for(let i=0;i<n;i++){const r=lay[i],p=S.players[i];let x=r[0]*W/320,w=r[2]*W/320,y,hh;
   if(r[3]>=240||n==1){y=0;hh=H;}else if(r[1]<120){y=0;hh=(H-ST)/2;}else{y=(H+ST)/2;hh=(H-ST)/2;}
   const fs=Math.max(18,Math.min(w*0.42,hh*0.42));
-  h+=`<div class="t${p.out?' out':''}${i==me?' me':''}" onclick="sheet(${i})" style="left:${x}px;top:${y}px;width:${w}px;height:${hh}px;background:${p.color};color:${p.text}">${tileHTML(i,p).replace('class="l"','class="l" style="font-size:'+fs+'px"').replace('class="n"','class="n" style="font-size:'+Math.max(12,Math.min(18,w/7))+'px"')}</div>`;}
+  h+=`<div class="t${p.out?' out':''}${i==me?' me':''}" onclick="tileTap(event,${i})" style="left:${x}px;top:${y}px;width:${w}px;height:${hh}px;background:${p.color};color:${p.text}">${tileHTML(i,p).replace('class="l"','class="l" style="font-size:'+fs+'px"').replace('class="n"','class="n" style="font-size:'+Math.max(12,Math.min(18,w/7))+'px"')}</div>`;}
  if(n>1)h+=`<div id="strip" class="bar" onclick="if(S.turn>0)act('pass=1')" style="top:${(H-ST)/2}px;height:${ST}px;width:${full}px">${stripTx()}</div>`;
  tb.innerHTML=h;}
 

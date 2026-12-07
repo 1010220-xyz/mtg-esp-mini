@@ -62,6 +62,11 @@ tag is the same number with a v (`v0.1.04`).
 - 0.1.06: not released yet (current `main`). Phone page: no double-tap
   zoom (`touch-action:manipulation` on the page and its buttons; fast
   +1 taps zoomed in). Pinch zoom still works.
+  Table tab: the small −/+ buttons are gone; each seat is split by its
+  life number. Tap anywhere left of the number (full height) for −1,
+  right of it for +1 (a quick flash shows which side), on the number
+  for the seat's sheet. Faint − and + marks at the edges. (`tileTap` in
+  page.h; the page test taps both sides and the middle.)
 
 ## Next steps
 

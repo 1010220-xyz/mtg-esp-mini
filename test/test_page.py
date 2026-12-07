@@ -64,13 +64,22 @@ def main():
                 ang = [(a - ang[0]) % (2 * math.pi) for a in ang]   # clockwise on screen = angle going up
                 assert ang == sorted(ang), (n, r)
 
-            # Table: minus on seat 1, then the seat's sheet
+            # Table: left of seat 1's number = -1 (twice), right = +1, the number = the sheet
             assert pg.locator("#tbl .t").count() == 4
-            pg.locator("#tbl .t").nth(0).locator("button.pm").first.click()
-            pg.wait_for_timeout(300)
+            def side(k, where):
+                tb = pg.locator("#tbl .t").nth(k).bounding_box()
+                lb = pg.locator("#tbl .t").nth(k).locator(".l").bounding_box()
+                x = {"left": (tb["x"] + lb["x"]) / 2, "right": (lb["x"] + lb["width"] + tb["x"] + tb["width"]) / 2,
+                     "mid": lb["x"] + lb["width"] / 2}[where]
+                pg.mouse.click(x, tb["y"] + tb["height"] - 8)       # low on the tile, under the number
+                pg.wait_for_timeout(300)
+            side(0, "left"); side(0, "left")
+            assert '"life":38' in get("/state")
+            side(0, "right")
             assert '"life":39' in get("/state")
+            assert not pg.locator("#sheet").is_visible()
             shot("1-table")
-            pg.locator("#tbl .t").nth(1).click()
+            side(1, "mid")
             pg.wait_for_selector("#sheet", state="visible")
             pg.click("#sh button:has-text('Rename')")
             pg.wait_for_function("LI !== null")      # the sheet redraws once the saved names arrive
