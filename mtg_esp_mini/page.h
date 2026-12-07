@@ -143,6 +143,18 @@ const L={1:[[0,0,320,240]],2:[[0,0,320,120],[0,120,320,120]],3:[[0,0,200,120],[2
 8:[[0,0,80,120],[80,0,80,120],[160,0,80,120],[240,0,80,120],[240,120,80,120],[160,120,80,120],[80,120,80,120],[0,120,80,120]],
 9:[[0,0,64,120],[64,0,64,120],[128,0,64,120],[192,0,64,120],[256,0,64,240],[192,120,64,120],[128,120,64,120],[64,120,64,120],[0,120,64,120]],
 10:[[0,0,64,120],[64,0,64,120],[128,0,64,120],[192,0,64,120],[256,0,64,120],[256,120,64,120],[192,120,64,120],[128,120,64,120],[64,120,64,120],[0,120,64,120]]};
+/* Odd player counts: where the extra seat goes (Setup / seating screen,
+   saved on the board as "odd"): 0 right end (L above), 1 left end,
+   2 one more along the top, 3 one more along the bottom. Seat 1 stays
+   the top row's first seat, then clockwise. */
+const ODN=['Right end','Left end','Top side','Bottom side'];
+function row(m,y,rev){const a=[];for(let i=0;i<m;i++){const x=Math.round(i*320/m);a.push([x,y,Math.round((i+1)*320/m)-x,120]);}return rev?a.reverse():a;}
+function LY(n){n=Math.min(Math.max(n,1),LMAX);const o=(S&&S.odd)|0;if(n%2==0||n==1||!o)return L[n];
+ const k=(n-1)/2;
+ if(o==1){const E=L[n][k][2],c=(320-E)/k,t=[],b=[];   /* same widths as the right-end layout, mirrored */
+  for(let i=0;i<k;i++){const x=E+Math.round(i*c),w=E+Math.round((i+1)*c)-x;t.push([x,0,w,120]);b.push([x,120,w,120]);}
+  return t.concat(b.reverse(),[[0,0,E,240]]);}
+ return o==2?row(k+1,0).concat(row(k,120,1)):row(k,0).concat(row(k+1,120,1));}
 const LMAX=10,APMAX=8;   /* seats; phones the board's own hotspot takes */
 /* Setup > New game, 9-10 players: the hotspot can't take everyone, so the board must be on home Wi-Fi */
 function apWarn(n){if(n<=APMAX)return '';const ip=DS&&DS.ip;
@@ -192,14 +204,14 @@ function tileTap(e,i){const t=e.currentTarget,l=t.querySelector('.l');if(!l)retu
  const f=document.createElement('div');f.className='fl';
  f.style.cssText=d<0?`left:0;width:${lr.left-tr.left}px`:`right:0;width:${tr.right-lr.right}px`;t.appendChild(f);
  act('p='+i+'&d='+d);}
-function drawTable(){const n=S.players.length,lay=L[Math.min(Math.max(n,1),LMAX)],tb=$('tbl');
+function drawTable(){const n=S.players.length,lay=LY(n),tb=$('tbl');
  const W=tb.clientWidth,H=Math.round(Math.min(W*0.9,innerHeight*0.6)),ST=n>1?36:0;tb.style.height=H+'px';
- let h='',full=W;lay.forEach(r=>{if(r[3]>=240)full=Math.min(full,r[0]*W/320);});
+ let h='',sl=0,sr=W;lay.forEach(r=>{if(r[3]>=240&&n>1){if(r[0]==0)sl=Math.max(sl,r[2]*W/320);else sr=Math.min(sr,r[0]*W/320);}});
  for(let i=0;i<n;i++){const r=lay[i],p=S.players[i];let x=r[0]*W/320,w=r[2]*W/320,y,hh;
   if(r[3]>=240||n==1){y=0;hh=H;}else if(r[1]<120){y=0;hh=(H-ST)/2;}else{y=(H+ST)/2;hh=(H-ST)/2;}
   const fs=Math.max(18,Math.min(w*(w<90?0.36:0.42),hh*0.42));   /* 9-10 seats: a bit smaller, wider -/+ zones */
   h+=`<div class="t${p.out?' out':''}${i==me?' me':''}${cmdrs(p).length?' hc':''}${w<130?' nw':''}" onclick="tileTap(event,${i})" style="left:${x}px;top:${y}px;width:${w}px;height:${hh}px;background:${p.color};color:${p.text}">${tileHTML(i,p).replace('class="l"','class="l" style="font-size:'+fs+'px"').replace('class="n"','class="n" style="font-size:'+Math.max(12,Math.min(18,w/7))+'px"')}</div>`;}
- if(n>1)h+=`<div id="strip" class="bar" onclick="if(S.turn>0)act('pass=1')" style="top:${(H-ST)/2}px;height:${ST}px;width:${full}px">${stripTx()}</div>`;
+ if(n>1)h+=`<div id="strip" class="bar" onclick="if(S.turn>0)act('pass=1')" style="top:${(H-ST)/2}px;height:${ST}px;left:${sl}px;width:${sr-sl}px">${stripTx()}</div>`;
  tb.innerHTML=h;}
 
 /* ---------- Me ---------- */
@@ -300,7 +312,8 @@ function drawSetup(){if(!draft)draft={np:S.np,track:S.track,life:S.life0};const 
  <div class="row"><span class="lbl">Player clock</span><button onclick="act('opt=clock&v=${(S.clki+1)%CLK.length}')">${CLK[S.clki]?CLK[S.clki]+' min':'Off (count up)'}</button></div>
  <div class="row"><span class="lbl">Out at 0 life</span><button class="${S.ae?'sel':''}" onclick="act('opt=ae&v=${S.ae?0:1}')">${S.ae?'On':'Off'}</button></div>
  <div class="row"><span class="lbl">Random first player each new game</span><button class="${S.rf?'sel':''}" onclick="act('opt=rf&v=${S.rf?0:1}')">${S.rf?'On':'Off'}</button></div>
- <div class="row"><span class="lbl">Planechase (on the Table tab)</span><button class="${S.pce?'sel':''}" onclick="act('opt=pc&v=${S.pce?0:1}')">${S.pce?'On':'Off'}</button></div></div>
+ <div class="row"><span class="lbl">Planechase (on the Table tab)</span><button class="${S.pce?'sel':''}" onclick="act('opt=pc&v=${S.pce?0:1}')">${S.pce?'On':'Off'}</button></div>
+ ${oddRow(S.players.length)}</div>
  ${dispHTML()}<div class="sec"><h3>Player stats</h3>`;
  if(LI&&LI.stats.length)h+='<table><tr><th>Name</th><th>Won</th><th>Out</th><th>Scooped</th></tr>'+LI.stats.map(s=>`<tr><td>${esc(s[0])}</td><td>${s[1]}</td><td>${s[2]}</td><td>${s[3]}</td></tr>`).join('')+'</table>';
  else h+='<p class="hint" style="text-align:left">No results saved yet. Mark a winner under Game → Results.</p>';
@@ -374,14 +387,14 @@ function newGame(){const d=draft;if(!confirm('Start a new game: '+d.np+' players
 let SW=null,SWH='';
 const isDef=n=>/^P([1-9]|10)$/.test(n);   /* an empty seat: P1..P10 */
 function seatWiz(keep){if(!S)return;const old=$('nmi')?$('nmi').value:'';open=-1;kind='w';if(!SW)SW={sel:null,from:-1};
- const P=S.players,n=P.length,lay=L[Math.min(Math.max(n,1),LMAX)],sel=SW.sel;
+ const P=S.players,n=P.length,lay=LY(n),sel=SW.sel;
  let h=`<div class="row" style="justify-content:space-between"><b style="font-size:18px">Seat players</b><button class="go" onclick="closeS();setTab('table')">Done</button></div>
  <div id="swt" class="row">${sel?`<span style="flex:1">Tap the seat for <b>${esc(sel)}</b></span><button onclick="SW.sel=null;SW.from=-1;seatWiz(1)">Cancel</button>`
   :'<span style="opacity:.75;flex:1">Pick a name below (or type a new one), then tap their seat. Tap a seated player to move them.</span>'}</div>
  <div class="smap${sel?' pick':''}">`;
  for(let i=0;i<n;i++){const r=lay[i],p=P[i],e=isDef(p.name);
   h+=`<button class="${e?'emp':''}${SW.from==i?' sel':''}" style="left:${r[0]/3.2}%;top:${r[1]/2.4}%;width:${r[2]/3.2}%;height:${r[3]/2.4}%;background:${p.color};color:${p.text}" onclick="seatTap(${i})"><small>Seat ${i+1}</small>${e?'Empty':esc(p.name)}</button>`;}
- h+=`</div><div class="row"><input id="nmi" maxlength="15" placeholder="New player name" autocapitalize="words" style="flex:1" onkeydown="if(event.key=='Enter')seatNew()"><button class="go" onclick="seatNew()">Add</button></div>`;
+ h+='</div>'+oddRow(n)+`<div class="row"><input id="nmi" maxlength="15" placeholder="New player name" autocapitalize="words" style="flex:1" onkeydown="if(event.key=='Enter')seatNew()"><button class="go" onclick="seatNew()">Add</button></div>`;
  const nm=(LI&&LI.names)||[],seated=P.map(p=>p.name);
  if(nm.length)h+='<h3>Saved names</h3><div class="row">'+nm.map((x,k)=>`<button class="${x==sel?'sel':''}${seated.includes(x)?' dim':''}" onclick="seatSel(LI.names[${k}])">${esc(x)}</button>`).join('')+
   '</div><p class="hint" style="text-align:left;margin:2px 0">Faded names are already seated.</p>';
@@ -389,6 +402,10 @@ function seatWiz(keep){if(!S)return;const old=$('nmi')?$('nmi').value:'';open=-1
  if(keep&&h==SWH&&$('sheet').style.display=='block')return;SWH=h;
  showS(h,keep);if(old)$('nmi').value=old;
  if(!LI)lists().then(()=>{if(kind=='w')seatWiz(1);});}
+/* the "odd player sits" buttons (seating screen, Setup); '' for an even count */
+function oddRow(n){if(n<3||n%2==0)return '';const o=S.odd|0;
+ return `<div class="row"><span class="lbl">Odd player sits</span>${ODN.map((t,k)=>`<button class="${o==k?'sel':''}" onclick="oddSet(${k})">${t}</button>`).join('')}</div>`;}
+function oddSet(k){fetch('/act?opt=os&v='+k).then(()=>fetch('/state')).then(r=>r.json()).then(s=>{S=s;draw();if(kind=='w')seatWiz(1);});}
 function seatSel(x){SW.sel=x;SW.from=S.players.findIndex(p=>p.name==x);seatWiz(1);}
 function seatNew(){const v=$('nmi').value.trim().slice(0,15);if(!v)return;$('nmi').value='';$('nmi').blur();seatSel(v);}
 function seatTap(i){const P=S.players;
@@ -403,7 +420,7 @@ function seatClear(){if(!confirm('Clear the names from all seats?'))return;
    everything (life, counters, damage, team, colour...), done on the
    device in one step; whoever sat there swaps over. */
 function moveSheet(){if(!S||!(me>=0&&me<S.players.length))return;open=-1;kind='m';
- const P=S.players,n=P.length,lay=L[Math.min(Math.max(n,1),LMAX)];
+ const P=S.players,n=P.length,lay=LY(n);
  let h=`<div class="row" style="justify-content:space-between"><b style="font-size:18px">Move ${esc(P[me].name)}</b><button onclick="closeS()">Cancel</button></div>
  <div class="row">Tap the seat to move to. Life, counters and damage move too. Someone already there swaps with you.</div>
  <div class="smap pick">`;

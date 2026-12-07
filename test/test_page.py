@@ -64,6 +64,25 @@ def main():
                 ang = [math.atan2((t[1] + t[3] / 2) - 120, (t[0] + t[2] / 2) - 160) for t in r]
                 ang = [(a - ang[0]) % (2 * math.pi) for a in ang]   # clockwise on screen = angle going up
                 assert ang == sorted(ang), (n, r)
+            # Odd counts, every "odd player sits" choice: the seats fill the table
+            # without overlapping, seat 1 is the top row's first, then clockwise
+            for o in range(4):
+                for n in (3, 5, 7, 9):
+                    r = pg.evaluate("n=>{S.odd=%d;return LY(n)}" % o, n)
+                    assert len(r) == n and r[0][1] == 0 and r[0][0] == min(t[0] for t in r if t[1] == 0 and t[3] == 120), (o, n, r)
+                    assert sum(t[2] * t[3] for t in r) == 320 * 240, (o, n, r)
+                    for a in r:
+                        for c in r:
+                            if a is not c:
+                                assert (a[0] + a[2] <= c[0] or c[0] + c[2] <= a[0] or a[1] + a[3] <= c[1] or c[1] + c[3] <= a[1]), (o, n, a, c)
+                    ang = [math.atan2((t[1] + t[3] / 2) - 120, (t[0] + t[2] / 2) - 160) for t in r]
+                    ang = [(a - ang[0]) % (2 * math.pi) for a in ang]
+                    assert ang == sorted(ang), (o, n, r)
+                    end = [t for t in r if t[3] == 240]
+                    assert len(end) == (1 if o < 2 else 0) and (o != 1 or end[0][0] == 0) and (o != 0 or end[0][0] > 0), (o, n, r)
+                    top = sum(1 for t in r if t[1] == 0 and t[3] == 120)
+                    assert top == {0: n // 2, 1: n // 2, 2: n // 2 + 1, 3: n // 2}[o], (o, n, r)
+            pg.evaluate("S.odd=0")
 
             # Table: left of seat 1's number = -1 (twice), right = +1, the number = the sheet
             assert pg.locator("#tbl .t").count() == 4
@@ -351,6 +370,45 @@ def main():
             pg.wait_for_timeout(300)
             tab("table")
             assert not pg.locator("#p-plane").is_visible() and json.loads(get("/state"))["pce"] == 0
+
+            # Odd player sits: with 5 players the seating screen offers the four places;
+            # Left end puts the full-height seat on the left and the turn strip beside it
+            get("/act?newgame=1&np=5&life=40")
+            tab("table")
+            pg.wait_for_function("document.querySelectorAll('#tbl .t').length==5")
+            def boxes():     # all five at once (the table redraws every second)
+                pg.wait_for_timeout(400)
+                return pg.evaluate("[...document.querySelectorAll('#tbl .t')].map(e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})")
+            tb = pg.locator("#tbl").bounding_box()
+            assert abs(boxes()[2]["x"] + boxes()[2]["width"] - (tb["x"] + tb["width"])) < 2    # seat 3: right end
+            tab("setup")
+            assert "Odd player sits" in pg.inner_text("#p-setup")
+            pg.click("#p-setup button:has-text('Seat players')")
+            pg.wait_for_selector("#sheet .row:has(span.lbl:text-is('Odd player sits'))")
+            shot("7b-seating-odd")
+            pg.click("#sheet button:text-is('Left end')")
+            pg.wait_for_selector("#sheet button.sel:text-is('Left end')")
+            assert json.loads(get("/state"))["odd"] == 1
+            m = [pg.locator("#sheet .smap button").nth(k).bounding_box() for k in range(5)]
+            assert m[4]["x"] < m[0]["x"] and m[4]["height"] > m[0]["height"] * 1.5     # seat 5 tall, on the left
+            pg.click("#sheet button:text-is('Done')")
+            pg.wait_for_timeout(400)
+            bx = boxes()
+            assert abs(bx[4]["x"] - tb["x"]) < 2 and bx[4]["height"] > bx[0]["height"] * 1.5, bx
+            sb = pg.locator("#strip").bounding_box()
+            assert abs(sb["x"] - (bx[4]["x"] + bx[4]["width"])) < 2 and abs(sb["x"] + sb["width"] - (tb["x"] + tb["width"])) < 2, (sb, bx[4])
+            shot("1c-table-odd-left")
+            tab("setup")
+            pg.click("#p-setup button:text-is('Top side')")       # 3 along the top, 2 along the bottom
+            pg.wait_for_selector("#p-setup button.sel:text-is('Top side')")
+            tab("table")
+            bx = boxes()
+            assert all(abs(x["y"] - bx[0]["y"]) < 2 for x in bx[:3]) and all(x["y"] > bx[0]["y"] + 10 for x in bx[3:]), bx
+            sb = pg.locator("#strip").bounding_box()
+            assert abs(sb["width"] - tb["width"]) < 2
+            shot("1d-table-odd-top")
+            get("/act?opt=os&v=0"); get("/act?newgame=1&np=4&life=40")
+            pg.wait_for_timeout(1200)
 
             # Setup: Device section, then a new game with 6 players
             tab("setup")

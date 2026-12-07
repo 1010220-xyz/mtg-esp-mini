@@ -120,6 +120,7 @@ static void state_json(std::string &j)
     key(j, "ae"); add_int(j, cfg.auto_eliminate);
     key(j, "rf"); add_int(j, cfg.random_first);
     key(j, "pce"); add_int(j, cfg.planechase);
+    key(j, "odd"); add_int(j, cfg.odd_seat);
     key(j, "players"); j += '[';
     for (i = 0; i < n; i++) {
         uint32_t bg = seat_color(i);
@@ -339,6 +340,7 @@ static int act(const api_args_t &a, std::string &body, std::string &type)
         else if (o == "ae") cfg.auto_eliminate = v ? 1 : 0;
         else if (o == "rf") cfg.random_first = v ? 1 : 0;
         else if (o == "pc") cfg.planechase = v ? 1 : 0;
+        else if (o == "os" && v >= 0 && v <= 3) cfg.odd_seat = (uint8_t)v;
         settings_dirty = true;
     } else if (has(a, "newgame")) {
         game_new(has(a, "np") ? num(a, "np") : n, has(a, "life") ? num(a, "life") : cfg.start_life);

@@ -574,6 +574,19 @@ def ten_players(h):
 
 
 @test
+def odd_seat_option(h):
+    assert h.state()["odd"] == 0        # default: the odd player at the right end
+    h.act("opt=os&v=1")
+    assert h.state()["odd"] == 1
+    h.act("opt=os&v=4"); h.act("opt=os&v=-1")   # out of range: ignored
+    assert h.state()["odd"] == 1
+    h.act("opt=os&v=3")
+    h.act("newgame=1&np=5&life=40")     # a setting: kept over new games and a restart
+    assert h.get("/_reboot")[1] == "ok"
+    assert h.state()["odd"] == 3
+
+
+@test
 def version_compare(h):
     def vc(a, b):
         return int(h.get("/_vcmp?a=%s&b=%s" % (a, b))[1])

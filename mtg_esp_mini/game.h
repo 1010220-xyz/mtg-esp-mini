@@ -54,7 +54,8 @@ typedef struct {
     uint8_t random_first;        /* random first player on a new game */
     uint8_t turn_tracker;
     uint8_t planechase;          /* show Planechase on the Table tab (was a spare byte: old saves read 0 = off) */
-    uint8_t spare[2];
+    uint8_t odd_seat;            /* odd player count: where the extra seat goes, 0 right end, 1 left end, 2 top, 3 bottom (was a spare byte: old saves read 0) */
+    uint8_t spare[1];
     int16_t start_life;
     int16_t spare2;
     char saved_names[SAVED_NAMES][NAME_LEN];   /* most recent first */

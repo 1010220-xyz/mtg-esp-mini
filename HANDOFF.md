@@ -148,6 +148,18 @@ tag is the same number with a v (`v0.1.04`).
     `pce`. The page refreshes the plane every 5 s while it's showing.
   - Turn section (Table tab), the user's order: Pass turn, Undo pass,
     Next round / Start timer, Pause, Stop / Turn Tracker.
+  - Odd player counts (3, 5, 7, 9): "Odd player sits" picks where the
+    extra seat goes, to match the real table: Right end (as before), Left
+    end, Top side (one more seat along the top) or Bottom side. On the
+    seating screen (only with an odd count) and Setup → Game options.
+    Seat 1 stays the top row's first seat, then clockwise, so turn order
+    still goes round the table; switching only changes where each seat
+    number is drawn, so players may need to move afterwards. Saved in
+    settings as `cfg.odd_seat` (another spare byte; old saves read 0 =
+    right end, settings size and version unchanged). `/act?opt=os&v=0..3`,
+    state `odd`. Page: `LY(n)` builds the layout (`L` is still the even /
+    right-end table); the turn strip now sits between a left-end seat and
+    the right edge.
   - Saved game: 5,644 bytes (was 4,520 at 8 seats); /state for 10 seats
     about 2.8 KB.
   - Idea: remember a commander with each saved name (would change the
@@ -187,7 +199,8 @@ On the PC (`test/build.sh` builds `test/mini-host` from the real game and
 API code, with address/undefined-behaviour checks):
 - `test/test_game.py`: 29 rule tests (0.1.07 added rad/speed, custom
   counters, Undercity path, Undercity steal/upkeep/move; 0.1.08
-  commander names and commander names with Randomize seats; ten_players). Life, group changes and teams,
+  commander names and commander names with Randomize seats; ten_players;
+  odd_seat_option). Life, group changes and teams,
   commander and partner damage, counters, elimination (0 life, 21
   commander, 10 poison) and bring-back undo, undo, results and stats,
   names and colours, Turn Tracker and timers, random first player,
@@ -204,7 +217,9 @@ API code, with address/undefined-behaviour checks):
   -1); card lookup (empty does nothing, Enter opens the Scryfall
   search in a new tab, Scryfall faked); Rad/Speed rows, adding a custom counter, Undercity from the
   Game tab, the sheet and the Me tab's room choice; seating screen (add, seat, move, swap, clear); Me tab move;
-  seat order 1 top left then clockwise for 1 to 10 players; every update
+  seat order 1 top left then clockwise for 1 to 10 players; every odd-seat
+  choice for 3/5/7/9 (no overlaps, fills the table, clockwise), Left end
+  and Top side on the Table with the turn strip beside the end seat; every update
   path with GitHub and the board faked (board pull, too big, low memory,
   phone download, no release yet, file picker). Fake board answers via
   `test/serve.py` `/_otacheck?<json>`.
@@ -255,7 +270,8 @@ Wi-Fi (board code):
   tap. BOOT GPIO9: short press prints status (hotspot, Wi-Fi, players,
   free memory, chip temperature, signal); hold 5 s resets Wi-Fi settings.
 
-Seats: seat 1 top left, then clockwise (`L` in page.h; MTG-ESP's layout
+Seats: seat 1 top left, then clockwise (`L` / `LY` in page.h; odd counts
+can put the extra seat at either end or on either long side; MTG-ESP's layout
 differs because it follows the CrowPanel screen). Turn order follows seat
 numbers. Seats named P1..P8 count as empty. Moving a player
 (`swap_seats`) moves everything; Shuffle seats moves only who sits where
