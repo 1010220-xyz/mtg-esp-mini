@@ -160,6 +160,10 @@ tag is the same number with a v (`v0.1.04`).
     state `odd`. Page: `LY(n)` builds the layout (`L` is still the even /
     right-end table); the turn strip now sits between a left-end seat and
     the right edge.
+  - Results ask first: tapping Eliminated, Scooped or Won (Game tab →
+    Results, or a seat's sheet) shows "Mark NAME as Won? (now: ...)";
+    Cancel changes nothing. Tapping the result already set does nothing;
+    Clear / None doesn't ask (it can be set again). Page only (`setRes`).
   - Saved game: 5,644 bytes (was 4,520 at 8 seats); /state for 10 seats
     about 2.8 KB.
   - Idea: remember a commander with each saved name (would change the
@@ -219,7 +223,8 @@ API code, with address/undefined-behaviour checks):
   Game tab, the sheet and the Me tab's room choice; seating screen (add, seat, move, swap, clear); Me tab move;
   seat order 1 top left then clockwise for 1 to 10 players; every odd-seat
   choice for 3/5/7/9 (no overlaps, fills the table, clockwise), Left end
-  and Top side on the Table with the turn strip beside the end seat; every update
+  and Top side on the Table with the turn strip beside the end seat;
+  results ask first (Cancel keeps it, OK sets it, same result asks nothing); every update
   path with GitHub and the board faked (board pull, too big, low memory,
   phone download, no release yet, file picker). Fake board answers via
   `test/serve.py` `/_otacheck?<json>`.

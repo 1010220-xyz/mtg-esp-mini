@@ -42,7 +42,10 @@ def main():
             pg.on("console", lambda m: m.type == "error" and "net::ERR_FAILED" not in m.text and "status of 404" not in m.text
                   and errors.append("console: %s" % m.text))
             answer = ["1"]                    # what the next prompt() gets
-            pg.on("dialog", lambda d: d.accept(answer[0]) if d.type == "prompt" else d.accept())
+            ok = [True]                       # what the next confirm() gets
+            asked = []                        # every dialog's message
+            pg.on("dialog", lambda d: (asked.append(d.message), d.accept(answer[0]) if d.type == "prompt"
+                                       else d.accept() if ok[0] else d.dismiss()))
             pg.goto(URL + "/")
             pg.wait_for_selector("#tbl .t")
 
@@ -370,6 +373,27 @@ def main():
             pg.wait_for_timeout(300)
             tab("table")
             assert not pg.locator("#p-plane").is_visible() and json.loads(get("/state"))["pce"] == 0
+
+            # Results ask first: Cancel leaves it, OK sets it, the one already set asks nothing
+            tab("game")
+            res = lambda: json.loads(get("/state"))["players"][1]["r"]
+            won = pg.locator("#p-game .row:has(> button:text-is('Clear'))").nth(1).locator("button:text-is('Won')")
+            ok[0] = False; asked.clear()
+            won.click(); pg.wait_for_timeout(400)
+            assert res() == 0 and len(asked) == 1 and "Won" in asked[0], asked
+            ok[0] = True
+            won.click(); pg.wait_for_timeout(400)
+            assert res() == 3
+            asked.clear(); won.click(); pg.wait_for_timeout(300)
+            assert not asked and res() == 3
+            ok[0] = False                      # Scooped from the seat's sheet, cancelled
+            pg.evaluate("sheet(1)"); pg.wait_for_timeout(300)
+            pg.click("#sheet button:text-is('Scooped')"); pg.wait_for_timeout(400)
+            assert res() == 3 and "now: Won" in asked[-1], asked
+            ok[0] = True
+            pg.click("#sheet button:text-is('None')"); pg.wait_for_timeout(400)   # clearing doesn't ask
+            assert res() == 0
+            pg.evaluate("closeS()")
 
             # Odd player sits: with 5 players the seating screen offers the four places;
             # Left end puts the full-height seat on the left and the turn strip beside it

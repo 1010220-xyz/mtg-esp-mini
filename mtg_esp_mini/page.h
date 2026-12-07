@@ -172,6 +172,11 @@ function act(q){return fetch('/act?'+q).then(()=>load());}
 function pb(i,p,on,click,extra){return `<button class="${on?'sel':''}" style="background:${p.color};color:${p.text}" onclick="${click}">${extra||''}${esc(p.name)}</button>`;}
 for(let i=1;i<=8;i++)$('dn').innerHTML+=`<option>${i}</option>`;
 [4,6,8,10,12,20,100].forEach(v=>$('ds').innerHTML+=`<option ${v==20?'selected':''} value="${v}">d${v}</option>`);
+/* Results (Game tab, a seat's sheet): Eliminated / Scooped / Won ask first,
+   so a stray tap can't change the result; tapping the one already set does nothing */
+function setRes(i,r){const p=S.players[i];if(!p||p.r==r)return;
+ if(r&&!confirm(`Mark ${p.name} as ${RN[r]}?`+(p.r?` (now: ${RN[p.r]})`:'')))return;
+ act('p='+i+'&result='+r);}
 function rnd(q,msg,out){out=out||'res';const put=t=>{if(out=='gres')GR=t;const e=$(out);if(e)e.textContent=t;};put(msg);const t0=Date.now();
  fetch('/act?'+q).then(r=>r.json()).then(j=>setTimeout(()=>{put(j.text);load();},Math.max(0,2000-(Date.now()-t0))));}
 function pick(sc){let w=me;if(sc>0){const names=S.players.map((p,i)=>(i+1)+'. '+p.name).join('\n');
@@ -271,7 +276,7 @@ function drawGame(){const P=S.players;
  <div class="sec"><h3>Who goes first</h3><div class="row"><button class="go" onclick="if(S.turn<=0||confirm('Restart the turn timer with a random first player?'))rnd('first=1','Choosing...','gres')">Random first player</button></div><div id="gres" class="res">${esc(GR)}</div></div>
  <div class="sec"><h3>Results</h3>`;
  P.forEach((p,i)=>{h+=`<div class="st"><button class="sw" style="background:${p.color}"></button><span class="nm">${esc(p.name)}${p.out?' (out)':''}</span><span></span></div><div class="row" style="margin:0 0 8px">`+
-  [3,2,1,0].map(r=>`<button class="${p.r==r?'sel':''}" onclick="act('p=${i}&result=${r}')">${r?RN[r]:'Clear'}</button>`).join('')+'</div>';});
+  [3,2,1,0].map(r=>`<button class="${p.r==r?'sel':''}" onclick="setRes(${i},${r})">${r?RN[r]:'Clear'}</button>`).join('')+'</div>';});
  h+=`</div><div class="sec"><h3>Undo &amp; reset</h3><div class="row"><button onclick="act('undo=1')">Undo last life change</button>
  <button class="warn" onclick="if(confirm('Start a new game with the same players and starting life?'))act('newgame=1')">New game</button></div></div>`;
  $('p-game').innerHTML=h;}
@@ -444,7 +449,7 @@ function sheet(i,keep){if(!S||!S.players[i])return;open=i;kind='p';const p=S.pla
  <div class="row"><button onclick="nameSheet(${i})">Rename</button><button onclick="colorSheet(${i})"><span class="sw" style="display:inline-block;width:14px;height:14px;background:${p.color};vertical-align:-2px;border-width:1px"></span> Colour</button>
  <button onclick="act('p=${i}&team=${(p.tm+1)%5}')">Team ${TN[p.tm]}</button>
  ${p.out?`<button class="go" onclick="act('p=${i}&out=0')">Bring back</button>`:`<button class="warn" onclick="if(confirm('Knock this player out?'))act('p=${i}&out=1')">Knock out</button>`}</div>
- <div class="row">Result: ${[3,2,1,0].map(r=>`<button class="${p.r==r?'sel':''}" onclick="act('p=${i}&result=${r}')">${r?RN[r]:'None'}</button>`).join('')}</div>
+ <div class="row">Result: ${[3,2,1,0].map(r=>`<button class="${p.r==r?'sel':''}" onclick="setRes(${i},${r})">${r?RN[r]:'None'}</button>`).join('')}</div>
  <h3>Commander damage taken</h3>`;
  S.players.forEach((q,s)=>{if(s==i)return;const cd=p.cmd[s]||[0,0];
   h+=`<div class="g"><span>${esc(q.name)}</span><button onclick="act('t=${i}&s=${s}&pt=0&d=-1')">−</button><b>${cd[0]}</b><button onclick="act('t=${i}&s=${s}&pt=0&d=1')">+</button></div>`;
