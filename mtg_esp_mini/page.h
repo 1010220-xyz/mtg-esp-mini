@@ -152,7 +152,7 @@ function apWarn(n){if(n<=APMAX)return '';const ip=DS&&DS.ip;
 const LS=(k,d)=>{try{return localStorage.getItem(k)??d}catch(e){return d}},SS=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 let me=parseInt(LS('knobbyMe','-1')),tab=LS('knobbyTab',LS('knobbyView','table')),S=null,busy=false,open=-1,kind='',LI=null,PC=null;
 let GR='',draft=null,mana=JSON.parse(LS('knobbyMana','[0,0,0,0,0,0]'));
-let GM=0,GA=1,DS=null,HU=200,SH=0;
+let GM=0,GA=1,GW=-1,DS=null,HU=200,SH=0;
 const $=id=>document.getElementById(id);
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 function fmt(ms){let s=Math.floor(ms/1000);return s>=3600?Math.floor(s/3600)+'h'+String(Math.floor(s/60)%60).padStart(2,'0'):Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
@@ -212,7 +212,7 @@ function drawMe(){const n=S.players.length,m=$('mev');
  <div class="nm">${mine?'▶ ':''}${esc(p.name)}${p.team?' (team '+p.team+')':''}${p.out?' · out':''}</div>${cmdrs(p).length?`<div class="cm">${cmdrLinks(p)}</div>`:''}
  <div class="big">${p.life}</div><div class="sub">${[t].concat(badges(me,p)).filter(x=>x).join(' · ')}</div>
  <div class="pmrow"><button onclick="act('p=${me}&d=-5')">−5</button><button onclick="act('p=${me}&d=-1')">−1</button><button onclick="act('p=${me}&d=1')">+1</button><button onclick="act('p=${me}&d=5')">+5</button></div>
- <div class="pmrow"><button style="font-size:16px" onclick="sheet(${me})">Damage, counters &amp; more</button><button style="font-size:16px" onclick="GM=0;setTab('game')">Drain / group</button></div></div>`;
+ <div class="pmrow"><button style="font-size:16px" onclick="sheet(${me})">Damage, counters &amp; more</button><button style="font-size:16px" onclick="GM=0;GW=-1;setTab('game')">Drain / group</button></div></div>`;
  if(n>1)h+=`<div class="bar" onclick="if(S.turn>0)act('pass=1')">${stripTx()}</div>`;
  if(mine)h+=`<div class="pmrow"><button class="go" style="font-size:20px" onclick="act('pass=1')">Pass turn</button></div>`;
  if(p.up>0)h+=`<div class="sec" style="margin:8px 0 0">${ucHTML(me,p)}</div>`;
@@ -222,17 +222,25 @@ function drawMe(){const n=S.players.length,m=$('mev');
 
 /* ---------- Game ---------- */
 /* group life change, like the display's "hold: All" screen */
-function grpHits(){const P=S.players,mine=me>=0&&me<P.length,t=mine?P[me].tm:0;
- return P.map((p,i)=>{if(p.out)return 0;if(i==me&&GM!=2)return 0;if(GM==0&&i!=me&&t&&p.tm==t)return 0;return 1;});}
+/* group life change: who's doing it (GW; -1 = this phone's seat) and which mode (GM: 0 their
+   opponents, 1 everyone but them, 2 everyone). With nobody picked, only "Everyone" works. */
+function gWho(){const n=S.players.length;return GW>=0&&GW<n?GW:(me>=0&&me<n?me:-1);}
+function gMode(){return gWho()<0?2:GM;}
+function grpHits(){const P=S.players,w=gWho(),m=gMode(),t=w>=0?P[w].tm:0;
+ return P.map((p,i)=>{if(p.out)return 0;if(i==w&&m!=2)return 0;if(m==0&&i!=w&&t&&p.tm==t)return 0;return 1;});}
 /* the amount goes from -99 to +99: below 0 is a loss, above 0 a gain */
 function ga(d){GA=Math.min(99,Math.max(-99,GA+d));draw();}
-function grp(){if(GA)act('grp='+GM+'&p='+me+'&d='+GA);}
-function grpHTML(){const P=S.players,mine=me>=0&&me<P.length;if(!mine&&GM<2)GM=2;
+/* after Submit the "who" goes back to this phone's seat, so the next change isn't sent for someone else by mistake */
+function grp(){if(GA)act('grp='+gMode()+'&p='+gWho()+'&d='+GA).then(()=>{GW=-1;draw();});}
+function gPick(i){GW=i==me?-1:i;draw();}
+function grpHTML(){const P=S.players,w=gWho(),mine=w>=0&&w==me,m=gMode();
  const hit=grpHits(),who=P.filter((p,i)=>hit[i]).map(p=>esc(p.name)).join(', ')||'nobody';
+ const nm=w<0?'':mine?'me':esc(P[w].name);
  let h='<div class="sec"><h3>Group life change</h3>';
- if(!mine)h+='<p class="hint" style="text-align:left;margin:0 0 6px">Pick your seat on the Me tab to leave yourself out.</p>';
- h+='<div class="row">'+['Opponents','Everyone but me','Everyone'].map((t,k)=>{const off=!mine&&k<2;
-  return `<button class="${GM==k?'sel':''}${off?' dim':''}" onclick="${off?'':'GM='+k+';draw()'}">${t}</button>`;}).join('')+'</div>';
+ h+='<div class="row"><span class="lbl" style="min-width:0">Who:</span>'+P.map((p,i)=>pb(i,p,i==w,'gPick('+i+')',i==me?'★ ':'')).join('')+'</div>';
+ if(w<0)h+='<p class="hint" style="text-align:left;margin:0 0 6px">Pick who is doing it (or your seat on the Me tab) to use Opponents.</p>';
+ h+='<div class="row">'+[w<0||mine?'Opponents':'Opponents of '+nm,w<0?'Everyone but…':'Everyone but '+nm,'Everyone'].map((t,k)=>{const off=w<0&&k<2;
+  return `<button class="${m==k?'sel':''}${off?' dim':''}" onclick="${off?'':'GM='+k+';draw()'}">${t}</button>`;}).join('')+'</div>';
  const sg=GA>0?'+'+GA:GA<0?'−'+(-GA):'0';
  h+=`<div class="row" style="justify-content:center"><button onclick="ga(-5)">−5</button><button onclick="ga(-1)">−1</button><span class="num" style="min-width:3ch;text-align:center;color:${GA<0?'#ff8a80':GA>0?'#b9f6ca':'inherit'}">${sg}</span><button onclick="ga(1)">+1</button><button onclick="ga(5)">+5</button></div>
  <div class="row"><button class="go${GA?'':' dim'}" style="flex:1" onclick="grp()">Submit ${sg}</button></div>

@@ -266,7 +266,26 @@ def main():
             pg.click(G + "button:has-text('Submit 0')")
             pg.wait_for_timeout(300)
             assert opp() == [0, -5, -5, -5], opp()
-            pg.click(G + "button:text-is('+1')")
+            # someone else's damage: P3 (seat 3) does 3 to his opponents, sent from this phone (seat 1)
+            for _ in range(3):
+                pg.click(G + "button:text-is('−1')")
+            pg.click(G + ".row:has(span.lbl:text-is('Who:')) button:text-is('P3')")
+            pg.click(G + "button:text-is('Opponents of P3')")
+            assert "Hits: P1, Ann, P4" in pg.inner_text(G)
+            shot("5a-group-who")
+            pg.click(G + "button:has-text('Submit −3')")
+            pg.wait_for_timeout(400)
+            assert opp() == [-3, -8, -5, -8], opp()
+            assert pg.locator(G + ".row:has(span.lbl:text-is('Who:')) button.sel").inner_text() == "★ P1"   # back to me
+            assert pg.locator(G + "button:text-is('Opponents')").count() == 1
+            pg.click(G + ".row:has(span.lbl:text-is('Who:')) button:text-is('Ann')")
+            pg.click(G + "button:text-is('Everyone but Ann')")
+            pg.click(G + "button:has-text('Submit −3')")
+            pg.wait_for_timeout(400)
+            assert opp() == [-6, -8, -8, -11], opp()
+            pg.click(G + "button:text-is('Opponents')")
+            for _ in range(4):
+                pg.click(G + "button:text-is('+1')")
             pg.click("#p-game button:has-text('Random first player')")
             pg.wait_for_timeout(2500)
             assert "goes first" in pg.inner_text("#gres")
