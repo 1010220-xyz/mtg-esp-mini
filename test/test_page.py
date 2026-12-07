@@ -267,22 +267,52 @@ def main():
             pg.wait_for_timeout(300)
             assert opp() == [0, -5, -5, -5], opp()
             # someone else's damage: P3 (seat 3) does 3 to his opponents, sent from this phone (seat 1)
+            WHO = G + ".row:has(span.lbl:text-is('Who:')) button.sel"
+            def pick(n):
+                pg.click(G + ".row:has(span.lbl:text-is('Who:')) button:text-is('%s')" % n)
             for _ in range(3):
                 pg.click(G + "button:text-is('−1')")
-            pg.click(G + ".row:has(span.lbl:text-is('Who:')) button:text-is('P3')")
+            pick("P3")
             pg.click(G + "button:text-is('Opponents of P3')")
             assert "Hits: P1, Ann, P4" in pg.inner_text(G)
             shot("5a-group-who")
             pg.click(G + "button:has-text('Submit −3')")
             pg.wait_for_timeout(400)
             assert opp() == [-3, -8, -5, -8], opp()
-            assert pg.locator(G + ".row:has(span.lbl:text-is('Who:')) button.sel").inner_text() == "★ P1"   # back to me
-            assert pg.locator(G + "button:text-is('Opponents')").count() == 1
-            pg.click(G + ".row:has(span.lbl:text-is('Who:')) button:text-is('Ann')")
+            assert pg.locator(WHO).inner_text() == "P3"            # stays on the last one picked
+            pick("Ann")
             pg.click(G + "button:text-is('Everyone but Ann')")
             pg.click(G + "button:has-text('Submit −3')")
             pg.wait_for_timeout(400)
             assert opp() == [-6, -8, -8, -11], opp()
+            # with the Turn Tracker running, Who follows whose turn it is
+            get("/act?tracker=1")                  # P1's turn
+            get("/act?pass=1")                     # Ann's turn
+            pg.wait_for_function("S.active==1")
+            pg.wait_for_timeout(200)
+            assert pg.locator(WHO).inner_text() == "▶ Ann"
+            pick("P4")                             # a pick lasts until the turn passes
+            pg.click(G + "button:has-text('Submit')")
+            pg.wait_for_timeout(400)
+            assert pg.locator(WHO).inner_text() == "P4"
+            get("/act?pass=1")
+            pg.wait_for_function("S.active==2")
+            pg.wait_for_timeout(200)
+            assert pg.locator(WHO).inner_text() == "▶ P3"
+            # Me tab's Drain / group picks this phone's seat, even on someone else's turn
+            tab("me")
+            pg.click("#mev button:has-text('Drain / group')")
+            pg.wait_for_timeout(300)
+            assert pg.locator(WHO).inner_text() == "★ P1"
+            assert pg.locator(G + "button.sel:text-is('Opponents')").count() == 1
+            get("/act?timer=stop")                 # turns off: back to this phone's seat
+            get("/act?tracker=0")
+            pg.wait_for_function("!S.tracker")
+            pick("P4")
+            get("/act?tracker=0")
+            pg.wait_for_timeout(1300)
+            assert pg.locator(WHO).inner_text() == "P4"            # no turns: the pick stays
+            pick("★ P1")
             pg.click(G + "button:text-is('Opponents')")
             for _ in range(4):
                 pg.click(G + "button:text-is('+1')")

@@ -131,11 +131,14 @@ tag is the same number with a v (`v0.1.04`).
   - Game tab, Group life change: the −5/−1/+1/+5 buttons set one amount
     from −99 to +99 (shown +3 / −3), and a single "Submit" button applies
     it (was: amount 1-99 with Lose / Gain buttons). 0 does nothing.
-    A "Who:" row picks who is doing it (default: this phone's seat, ★),
-    so anyone can do it for another player: pick P3, "Opponents of P3",
-    −3, Submit. After Submit "Who" goes back to this phone's seat. With
-    no seat picked and nobody chosen, only "Everyone" works. Page only
-    (`GW`, `gWho()`, `gMode()`); the board's `grp=mode&p=who&d=` already
+    A "Who:" row picks who is doing it, so anyone can do it for another
+    player: pick P3, "Opponents of P3", −3, Submit. Who (the user's
+    rules): the last player picked, kept after Submit; when the turn
+    passes (Turn Tracker running) it moves to whoever's turn it is (▶);
+    with no turns it stays on the last pick, or this phone's seat (★) if
+    none. The Me tab's "Drain / group" button picks this phone's seat.
+    With nobody at all, only "Everyone" works. Page only (`GW`, `GWA` in
+    draw(), `gWho()`, `gMode()`); the board's `grp=mode&p=who&d=` already
     took any seat.
   - Planechase moved from Tools to the Table tab, under Turn, and only
     shows when Setup → Game options → "Planechase (on the Table tab)" is

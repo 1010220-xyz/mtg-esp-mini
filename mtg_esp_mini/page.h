@@ -212,7 +212,7 @@ function drawMe(){const n=S.players.length,m=$('mev');
  <div class="nm">${mine?'▶ ':''}${esc(p.name)}${p.team?' (team '+p.team+')':''}${p.out?' · out':''}</div>${cmdrs(p).length?`<div class="cm">${cmdrLinks(p)}</div>`:''}
  <div class="big">${p.life}</div><div class="sub">${[t].concat(badges(me,p)).filter(x=>x).join(' · ')}</div>
  <div class="pmrow"><button onclick="act('p=${me}&d=-5')">−5</button><button onclick="act('p=${me}&d=-1')">−1</button><button onclick="act('p=${me}&d=1')">+1</button><button onclick="act('p=${me}&d=5')">+5</button></div>
- <div class="pmrow"><button style="font-size:16px" onclick="sheet(${me})">Damage, counters &amp; more</button><button style="font-size:16px" onclick="GM=0;GW=-1;setTab('game')">Drain / group</button></div></div>`;
+ <div class="pmrow"><button style="font-size:16px" onclick="sheet(${me})">Damage, counters &amp; more</button><button style="font-size:16px" onclick="GM=0;GW=me;setTab('game')">Drain / group</button></div></div>`;
  if(n>1)h+=`<div class="bar" onclick="if(S.turn>0)act('pass=1')">${stripTx()}</div>`;
  if(mine)h+=`<div class="pmrow"><button class="go" style="font-size:20px" onclick="act('pass=1')">Pass turn</button></div>`;
  if(p.up>0)h+=`<div class="sec" style="margin:8px 0 0">${ucHTML(me,p)}</div>`;
@@ -222,22 +222,27 @@ function drawMe(){const n=S.players.length,m=$('mev');
 
 /* ---------- Game ---------- */
 /* group life change, like the display's "hold: All" screen */
-/* group life change: who's doing it (GW; -1 = this phone's seat) and which mode (GM: 0 their
-   opponents, 1 everyone but them, 2 everyone). With nobody picked, only "Everyone" works. */
-function gWho(){const n=S.players.length;return GW>=0&&GW<n?GW:(me>=0&&me<n?me:-1);}
+/* group life change: who's doing it and which mode (GM: 0 their opponents, 1 everyone but
+   them, 2 everyone). Who: the last player picked (GW, kept after Submit), else whoever's
+   turn it is (Turn Tracker running), else this phone's seat. When the turn passes (or the
+   tracker stops) the pick is dropped, so it follows whose turn it is. The Me tab's
+   "Drain / group" button picks this phone's seat. With nobody at all, only "Everyone" works. */
+let GWA=-2;
+function gDef(){const n=S.players.length,a=S.active;
+ if(S.tracker&&S.turn>0&&a>=0&&a<n)return a;return me>=0&&me<n?me:-1;}
+function gWho(){const n=S.players.length;return GW>=0&&GW<n?GW:gDef();}
 function gMode(){return gWho()<0?2:GM;}
 function grpHits(){const P=S.players,w=gWho(),m=gMode(),t=w>=0?P[w].tm:0;
  return P.map((p,i)=>{if(p.out)return 0;if(i==w&&m!=2)return 0;if(m==0&&i!=w&&t&&p.tm==t)return 0;return 1;});}
 /* the amount goes from -99 to +99: below 0 is a loss, above 0 a gain */
 function ga(d){GA=Math.min(99,Math.max(-99,GA+d));draw();}
-/* after Submit the "who" goes back to this phone's seat, so the next change isn't sent for someone else by mistake */
-function grp(){if(GA)act('grp='+gMode()+'&p='+gWho()+'&d='+GA).then(()=>{GW=-1;draw();});}
-function gPick(i){GW=i==me?-1:i;draw();}
+function grp(){if(GA)act('grp='+gMode()+'&p='+gWho()+'&d='+GA);}
+function gPick(i){GW=i;draw();}
 function grpHTML(){const P=S.players,w=gWho(),mine=w>=0&&w==me,m=gMode();
  const hit=grpHits(),who=P.filter((p,i)=>hit[i]).map(p=>esc(p.name)).join(', ')||'nobody';
  const nm=w<0?'':mine?'me':esc(P[w].name);
  let h='<div class="sec"><h3>Group life change</h3>';
- h+='<div class="row"><span class="lbl" style="min-width:0">Who:</span>'+P.map((p,i)=>pb(i,p,i==w,'gPick('+i+')',i==me?'★ ':'')).join('')+'</div>';
+ h+='<div class="row"><span class="lbl" style="min-width:0">Who:</span>'+P.map((p,i)=>pb(i,p,i==w,'gPick('+i+')',(S.tracker&&S.turn>0&&S.active==i?'▶ ':'')+(i==me?'★ ':''))).join('')+'</div>';
  if(w<0)h+='<p class="hint" style="text-align:left;margin:0 0 6px">Pick who is doing it (or your seat on the Me tab) to use Opponents.</p>';
  h+='<div class="row">'+[w<0||mine?'Opponents':'Opponents of '+nm,w<0?'Everyone but…':'Everyone but '+nm,'Everyone'].map((t,k)=>{const off=w<0&&k<2;
   return `<button class="${m==k?'sel':''}${off?' dim':''}" onclick="${off?'':'GM='+k+';draw()'}">${t}</button>`;}).join('')+'</div>';
@@ -493,7 +498,8 @@ function delColor(i,k){if(!confirm('Delete this colour? Players using it go back
  fetch('/act?delcolor='+k).then(()=>lists()).then(()=>{load();colorSheet(i);});}
 
 /* ---------- main loop ---------- */
-function draw(){document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==tab));
+function draw(){if(S.active!==GWA){GWA=S.active;GW=-1;}   /* the turn moved: Group life change follows it */
+ document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==tab));
  ['table','me','game','tools','setup'].forEach(t=>$('p-'+t).style.display=t==tab?'block':'none');
  $('p-turn').style.display=(tab=='table'||tab=='me')?'block':'none';
  const pcOn=tab=='table'&&S.pce;$('p-plane').style.display=pcOn?'block':'none';if(pcOn&&!PC)plane();$('p-ota').style.display=tab=='setup'?'block':'none';
