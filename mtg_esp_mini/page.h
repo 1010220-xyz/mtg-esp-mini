@@ -92,6 +92,8 @@ canvas{width:100%;background:#0b0b16;border-radius:8px}
 <div class="row"><button class="go" onclick="act('pass=1')">Pass turn</button><button onclick="act('timer=undo')">Undo pass</button><button onclick="act('timer=round')">Next round</button></div>
 <div class="row"><button class="go" onclick="act('timer=start')">Start timer</button><button onclick="act('timer=pause')" id="pz">Pause</button><button class="warn" onclick="if(confirm('Stop the timer?'))act('timer=stop')">Stop</button></div>
 <div class="row"><button id="trk" onclick="act('tracker='+(S&&S.tracker?0:1))">Turn Tracker</button></div></div>
+<!-- Table tab, under Turn, only when Setup > Game options > Planechase is on -->
+<div id="p-plane" class="sec" style="display:none"><h3>Planechase <span style="opacity:.6;font-size:12px">(shared deck)</span></h3><div id="pc"></div></div>
 
 <div id="p-game"></div>
 
@@ -108,7 +110,6 @@ canvas{width:100%;background:#0b0b16;border-radius:8px}
 <div class="row"><button class="warn" onclick="if(confirm('Shuffle who sits where? Life and counters stay with the seat.'))rnd('shuffle=1','Shuffling seats...')">Randomize seats</button></div>
 <div id="res" class="res"></div></div>
 <div class="sec"><h3>Mana pool <span style="opacity:.6;font-size:12px">(this phone only)</span></h3><div id="mana"></div></div>
-<div class="sec"><h3>Planechase <span style="opacity:.6;font-size:12px">(shared deck)</span></h3><div id="pc"></div></div>
 <div class="sec"><h3>Life chart</h3><canvas id="cv" width="640" height="300"></canvas><div id="leg"></div>
 <div class="row"><button onclick="chart()">Refresh</button></div></div>
 </div>
@@ -169,7 +170,7 @@ function lists(){return fetch('/lists').then(r=>r.json()).then(j=>{LI=j;return j
 /* ---------- tabs ---------- */
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>setTab(b.dataset.t));
 function setTab(t){tab=t;SS('knobbyTab',t);window.scrollTo(0,0);
- if(t=='setup'){draft=null;lists().then(()=>S&&draw());dset();}if(t=='tools'){plane();chart();}if(S)draw();}
+ if(t=='setup'){draft=null;lists().then(()=>S&&draw());dset();}if(t=='tools')chart();if(t=='table'&&S&&S.pce)plane();if(S)draw();}
 
 /* ---------- Table ---------- */
 function stripTx(){const a=S.active>=0&&S.players[S.active]?esc(S.players[S.active].name):'';
@@ -285,7 +286,8 @@ function drawSetup(){if(!draft)draft={np:S.np,track:S.track,life:S.life0};const 
  <div class="row"><span class="lbl">Turn Tracker</span><button class="${S.tracker?'sel':''}" onclick="act('tracker='+(S.tracker?0:1))">${S.tracker?'On':'Off'}</button></div>
  <div class="row"><span class="lbl">Player clock</span><button onclick="act('opt=clock&v=${(S.clki+1)%CLK.length}')">${CLK[S.clki]?CLK[S.clki]+' min':'Off (count up)'}</button></div>
  <div class="row"><span class="lbl">Out at 0 life</span><button class="${S.ae?'sel':''}" onclick="act('opt=ae&v=${S.ae?0:1}')">${S.ae?'On':'Off'}</button></div>
- <div class="row"><span class="lbl">Random first player each new game</span><button class="${S.rf?'sel':''}" onclick="act('opt=rf&v=${S.rf?0:1}')">${S.rf?'On':'Off'}</button></div></div>
+ <div class="row"><span class="lbl">Random first player each new game</span><button class="${S.rf?'sel':''}" onclick="act('opt=rf&v=${S.rf?0:1}')">${S.rf?'On':'Off'}</button></div>
+ <div class="row"><span class="lbl">Planechase (on the Table tab)</span><button class="${S.pce?'sel':''}" onclick="act('opt=pc&v=${S.pce?0:1}')">${S.pce?'On':'Off'}</button></div></div>
  ${dispHTML()}<div class="sec"><h3>Player stats</h3>`;
  if(LI&&LI.stats.length)h+='<table><tr><th>Name</th><th>Won</th><th>Out</th><th>Scooped</th></tr>'+LI.stats.map(s=>`<tr><td>${esc(s[0])}</td><td>${s[1]}</td><td>${s[2]}</td><td>${s[3]}</td></tr>`).join('')+'</table>';
  else h+='<p class="hint" style="text-align:left">No results saved yet. Mark a winner under Game → Results.</p>';
@@ -485,7 +487,8 @@ function delColor(i,k){if(!confirm('Delete this colour? Players using it go back
 /* ---------- main loop ---------- */
 function draw(){document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==tab));
  ['table','me','game','tools','setup'].forEach(t=>$('p-'+t).style.display=t==tab?'block':'none');
- $('p-turn').style.display=(tab=='table'||tab=='me')?'block':'none';$('p-ota').style.display=tab=='setup'?'block':'none';
+ $('p-turn').style.display=(tab=='table'||tab=='me')?'block':'none';
+ const pcOn=tab=='table'&&S.pce;$('p-plane').style.display=pcOn?'block':'none';if(pcOn&&!PC)plane();$('p-ota').style.display=tab=='setup'?'block':'none';
  $('pz').textContent=S.paused?'Resume':'Pause';$('trk').textContent='Turn Tracker: '+(S.tracker?'ON':'OFF');
  if(tab=='table')drawTable();else if(tab=='me')drawMe();else if(tab=='game')drawGame();else if(tab=='setup')drawSetup();
  if(open>=0&&kind=='p')sheet(open,true);if(kind=='w')seatWiz(true);}
@@ -504,7 +507,7 @@ function chart(){Promise.all([fetch('/chart').then(r=>r.json()),fetch('/state').
  $('leg').innerHTML=s.players.map(p=>`<span style="color:${p.color}">■ ${esc(p.name)} ${p.life}</span>`).join('')+`<span style="opacity:.6">last ${Math.ceil(span/60000)} min</span>`;});}
 addEventListener('resize',()=>S&&draw());
 if(!['table','me','game','tools','setup'].includes(tab))tab='table';
-drawMana();load();setTab(tab);setInterval(load,1000);setInterval(()=>{if(tab=='tools')plane();if(tab=='setup')dset();},5000);
+drawMana();load();setTab(tab);setInterval(load,1000);setInterval(()=>{if(tab=='table'&&S&&S.pce)plane();if(tab=='setup')dset();},5000);
 </script></body></html>)HTML";
 
 #endif

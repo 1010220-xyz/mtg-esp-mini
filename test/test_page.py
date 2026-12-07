@@ -277,10 +277,31 @@ def main():
             pg.click("#p-tools button:has-text('Roll')")
             pg.wait_for_timeout(2500)
             assert "d20:" in pg.inner_text("#res")
-            pg.wait_for_selector("#pc .plane")
+            assert "Planechase" not in pg.inner_text("#p-tools")     # moved to the Table tab
+            shot("6-tools")
+
+            # Planechase: off by default; turned on in Setup it shows on the Table under Turn
+            tab("table")
+            assert not pg.locator("#p-plane").is_visible()
+            tab("setup")
+            pg.click("#p-setup .row:has(span.lbl:text-is('Planechase (on the Table tab)')) button")
+            pg.wait_for_selector("#p-setup .row:has(span.lbl:text-is('Planechase (on the Table tab)')) button:text-is('On')")
+            assert json.loads(get("/state"))["pce"] == 1
+            tab("table")
+            pg.wait_for_selector("#p-plane #pc .plane")
+            pb = pg.locator("#p-plane").bounding_box()
+            assert pb["y"] > pg.locator("#p-turn").bounding_box()["y"]      # under the Turn section
             pg.click("#pc button:has-text('Counters')")
             pg.wait_for_timeout(300)
-            shot("6-tools")
+            shot("6a-table-planechase")
+            tab("me")
+            assert not pg.locator("#p-plane").is_visible()      # Table tab only
+            assert get("/_reboot") == "ok" and json.loads(get("/state"))["pce"] == 1   # it's a saved setting
+            tab("setup")
+            pg.click("#p-setup .row:has(span.lbl:text-is('Planechase (on the Table tab)')) button")
+            pg.wait_for_timeout(300)
+            tab("table")
+            assert not pg.locator("#p-plane").is_visible() and json.loads(get("/state"))["pce"] == 0
 
             # Setup: Device section, then a new game with 6 players
             tab("setup")

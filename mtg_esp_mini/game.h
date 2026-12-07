@@ -53,7 +53,8 @@ typedef struct {
     uint8_t auto_eliminate;      /* out at 0 life / 21 commander / 10 poison */
     uint8_t random_first;        /* random first player on a new game */
     uint8_t turn_tracker;
-    uint8_t spare[3];
+    uint8_t planechase;          /* show Planechase on the Table tab (was a spare byte: old saves read 0 = off) */
+    uint8_t spare[2];
     int16_t start_life;
     int16_t spare2;
     char saved_names[SAVED_NAMES][NAME_LEN];   /* most recent first */
