@@ -5,7 +5,7 @@ anything newer than this file.
 
 ## What this is
 
-Screenless MTG life counter (commander, 1 to 8 players) for the ESP32-C3
+Screenless MTG life counter (commander, 1 to 10 players) for the ESP32-C3
 SuperMini. The board runs a Wi-Fi hotspot, can also join home Wi-Fi, and
 serves the MTG-ESP phone page; every player uses their own phone. The game
 rules are ported from MTG-ESP's `knobby/src` (game.c, timer.c, stats.c,
@@ -116,6 +116,21 @@ tag is the same number with a v (`v0.1.04`).
     name does clear it (it counts as a different player).
   - Request `/act?p=N&ck=0|1&cmdr=<name>` (empty clears). State JSON per
     player: `cm` = [commander, partner].
+  - Up to 10 players (`MAX_PLAYERS` 10). Seats 9 and 10 get Lime and
+    Indigo (the next two palette colours); P10 counts as an empty seat
+    (board and page). Layouts: 9 = 4 along the top, 1 down the right, 4
+    along the bottom; 10 = 5 + 5. Life numbers are a bit smaller on seats
+    under 90 px wide so the -/+ zones stay usable. A partner's
+    commander-damage source is now seat + MAX_PLAYERS everywhere (was
+    hard-coded +8 / &7 in swap_seats).
+  - The hotspot still takes 8 phones (the user's call). With 9-10
+    players the page warns: on Setup → New game when 9-10 is picked, and
+    under the Table while such a game runs and the board isn't on home
+    Wi-Fi. On home Wi-Fi, Setup shows the network, address and .local
+    name to give everyone. The page reads that from /settings (every 5 s
+    while 9-10 players). Test host: `/_sethome?ip=X&ssid=Y`.
+  - Saved game: 5,644 bytes (was 4,520 at 8 seats); /state for 10 seats
+    about 2.8 KB.
   - Idea: remember a commander with each saved name (would change the
     settings save, resetting saved names and stats once).
 
@@ -125,7 +140,8 @@ tag is the same number with a v (`v0.1.04`).
    First boot logs `no saved game: new game` once (the save layout
    changed). Try: Rad/Speed, a custom counter, take the initiative and
    walk the Undercity to the Throne, set a commander and tap its name on
-   the Table tab.
+   the Table tab. Try 9-10 players: the warning, then home Wi-Fi with
+   phones on the house network.
 1. (done) v0.1.05 released, so its board code compiled.
 2. The board (0.1.04) updates to 0.1.05 with Check for updates. This uses
    the GitHub API path: look for `[ota] latest release 0.1.05 (running
@@ -152,7 +168,7 @@ On the PC (`test/build.sh` builds `test/mini-host` from the real game and
 API code, with address/undefined-behaviour checks):
 - `test/test_game.py`: 29 rule tests (0.1.07 added rad/speed, custom
   counters, Undercity path, Undercity steal/upkeep/move; 0.1.08
-  commander names and commander names with Randomize seats). Life, group changes and teams,
+  commander names and commander names with Randomize seats; ten_players). Life, group changes and teams,
   commander and partner damage, counters, elimination (0 life, 21
   commander, 10 poison) and bring-back undo, undo, results and stats,
   names and colours, Turn Tracker and timers, random first player,
@@ -160,12 +176,13 @@ API code, with address/undefined-behaviour checks):
   seats, bring back after a move), life chart, reboot, dice, Planechase,
   version compare.
 - `test/test_page.py`: headless Chrome at 390x844, every tab, no JS
-  errors; commander name (set, shown on the tile, tap opens Scryfall without
+  errors; 9-10 players (Setup and Table warnings, gone on home Wi-Fi,
+  P10 empty on the seating screen, 10 seats drawn); commander name (set, shown on the tile, tap opens Scryfall without
   changing life or opening the sheet, the strip beside it still takes
   -1); card lookup (empty does nothing, Enter opens the Scryfall
   search in a new tab, Scryfall faked); Rad/Speed rows, adding a custom counter, Undercity from the
   Game tab, the sheet and the Me tab's room choice; seating screen (add, seat, move, swap, clear); Me tab move;
-  seat order 1 top left then clockwise for 1 to 8 players; every update
+  seat order 1 top left then clockwise for 1 to 10 players; every update
   path with GitHub and the board faked (board pull, too big, low memory,
   phone download, no release yet, file picker). Fake board answers via
   `test/serve.py` `/_otacheck?<json>`.
@@ -201,7 +218,7 @@ The save formats haven't changed since 0.1.0.
 Wi-Fi (board code):
 - Hotspot `MTG-Mini-XXXX`, password `mini1234` (a board that saved the
   old default `knobby1234` switches at start-up), 192.168.4.1, sign-in
-  page redirect, 8 phones max, transmit power 8.5 dBm by default (many
+  page redirect, 8 phones max (`AP_MAX_PHONES` in the .ino; 9-10 players use home Wi-Fi), transmit power 8.5 dBm by default (many
   SuperMinis have a weak antenna design).
 - Home Wi-Fi (optional, AP+STA): scans all channels and joins the
   strongest access point (the user's network "Smart" is on channels 1 and

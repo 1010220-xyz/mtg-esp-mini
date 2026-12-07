@@ -550,6 +550,30 @@ def commander_follows_shuffle(h):
 
 
 @test
+def ten_players(h):
+    h.act("newgame=1&np=11&life=40")    # capped at 10
+    s = h.state()
+    assert s["np"] == 10 and [p["name"] for p in s["players"]][8:] == ["P9", "P10"]
+    assert len(set(p["color"] for p in s["players"])) == 10   # every seat its own colour
+    h.act("p=9&name=Zed")
+    h.act("partner=9&on=1")
+    h.act("t=0&s=9&pt=1&d=21")          # seat 10's partner: 21 to seat 1, knocked out
+    s = h.state()
+    assert s["players"][0]["out"] and s["players"][0]["cmd"][9] == [0, 21]
+    h.act("swap=9&with=4")              # Zed moves to seat 5: the damage source follows
+    s = h.state()
+    assert s["players"][4]["name"] == "Zed" and s["players"][0]["cmd"][4] == [0, 21]
+    h.act("p=0&out=0")                  # bring back undoes the knock-out hit (found via the moved source)
+    s = h.state()
+    assert not s["players"][0]["out"] and s["players"][0]["cmd"][4] == [0, 0], s["players"][0]["cmd"]
+    h.act("p=9&name=Amy")               # P10 counts as an empty seat
+    h.act("p=9&name=P10")
+    assert h.state()["players"][9]["name"] == "P10"
+    assert h.get("/_reboot")[1] == "ok"
+    assert h.state()["np"] == 10
+
+
+@test
 def version_compare(h):
     def vc(a, b):
         return int(h.get("/_vcmp?a=%s&b=%s" % (a, b))[1])

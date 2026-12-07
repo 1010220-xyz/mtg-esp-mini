@@ -1,6 +1,6 @@
 # MTG-ESP Mini
 
-A Magic: The Gathering life counter for commander (1 to 8 players) on a
+A Magic: The Gathering life counter for commander (1 to 10 players) on a
 tiny **ESP32-C3 SuperMini** board with no screen. Everyone uses their own
 phone: the board runs its own Wi-Fi hotspot and serves the same phone
 page as [MTG-ESP](https://github.com/1010220-xyz/MTG_knobby), the
@@ -38,7 +38,9 @@ board.
 3. The table page usually opens by itself. If it doesn't, open
    **http://192.168.4.1**.
 
-Up to 8 phones can be on the hotspot at once. Each player can pick their
+Up to 8 phones can be on the hotspot at once. For 9 or 10 players, connect
+the board to your home Wi-Fi (below) and have everyone use that network;
+the page warns about this when you pick 9 or 10 players. Each player can pick their
 seat on the **Me** tab. The game is saved within 2 seconds of every
 change and comes back after a power cut.
 

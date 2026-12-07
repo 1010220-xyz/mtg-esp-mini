@@ -11,7 +11,7 @@
 #define SETTINGS_MAGIC 0x4D53u   /* "SM" */
 #define SETTINGS_VERSION 1
 #define GAME_MAGIC 0x4D47u       /* "GM" */
-#define GAME_VERSION 3           /* 2: rad, speed, custom counters, Undercity; 3: commander names */
+#define GAME_VERSION 3           /* 2: rad, speed, custom counters, Undercity; 3: commander names, 10 seats */
 
 settings_t cfg;
 game_t gs;
@@ -22,8 +22,9 @@ static void changed(void) { game_dirty = true; }
 static void settings_changed(void) { settings_dirty = true; }
 
 /* ---------- colour tables (game.c / types.h) ---------- */
-static const uint32_t seat_colors[MAX_PLAYERS] = {     /* vivid shade */
+static const uint32_t seat_colors[MAX_PLAYERS] = {     /* vivid shade; = the first 10 of the palette */
     0x66FFD9, 0x9C4DFF, 0x4FC3F7, 0xFFEA61, 0xFF5252, 0xFFB74D, 0x4DD0E1, 0xEA80FC,
+    0xAED581, 0x7986CB,
 };
 static const uint32_t builtin_colors[BUILTIN_COLORS] = {   /* vivid shade */
     0x66FFD9, 0x9C4DFF, 0x4FC3F7, 0xFFEA61, 0xFF5252, 0xFFB74D, 0x4DD0E1, 0xEA80FC,
@@ -637,7 +638,9 @@ const user_stat_t *stats_sorted(int i)
 /* ---------- names (rename.c): saved names remember a colour ---------- */
 static bool is_default_name(const char *n)
 {
-    return n[0] == 'P' && n[1] >= '1' && n[1] <= '9' && n[2] == '\0';
+    /* P1..P9, P10 */
+    return n[0] == 'P' && ((n[1] >= '1' && n[1] <= '9' && n[2] == '\0') ||
+                           (n[1] == '1' && n[2] == '0' && n[3] == '\0'));
 }
 
 static int saved_count(void)
@@ -721,6 +724,11 @@ void rename_seat(int p, const char *name)
    keeps its own number and colour. */
 #define SWAP(x, y) do { __typeof__(x) t_ = (x); (x) = (y); (y) = t_; } while (0)
 static int swap_map(int s, int a, int b) { return s == a ? b : s == b ? a : s; }
+/* a commander-damage source: a seat, or seat + MAX_PLAYERS for its partner */
+static int swap_source(int s, int a, int b)
+{
+    return s >= MAX_PLAYERS ? swap_map(s - MAX_PLAYERS, a, b) + MAX_PLAYERS : swap_map(s, a, b);
+}
 
 void swap_seats(int a, int b)
 {
@@ -765,12 +773,9 @@ void swap_seats(int a, int b)
         memcpy(gs.cmdr[a], gs.cmdr[b], sizeof(ct));
         memcpy(gs.cmdr[b], ct, sizeof(ct));
     }
-    /* commander damage that knocked someone out names its source seat (+8: partner) */
+    /* commander damage that knocked someone out names its source seat (+MAX_PLAYERS: partner) */
     for (i = 0; i < MAX_PLAYERS; i++)
-        if (gs.elim[i].valid && gs.elim[i].type == EVT_CMD) {
-            int s = gs.elim[i].source & 7;
-            gs.elim[i].source = (int8_t)(swap_map(s, a, b) | (gs.elim[i].source & 8));
-        }
+        if (gs.elim[i].valid && gs.elim[i].type == EVT_CMD) gs.elim[i].source = (int8_t)swap_source(gs.elim[i].source, a, b);
     /* things that point at a seat */
     gs.monarch = (int8_t)swap_map(gs.monarch, a, b);
     gs.initiative = (int8_t)swap_map(gs.initiative, a, b);
@@ -780,7 +785,7 @@ void swap_seats(int a, int b)
     for (i = 0; i < LOG_MAX; i++) {
         log_entry_t *e = &gs.log[i];
         e->player = (int8_t)swap_map(e->player, a, b);
-        if (e->type == EVT_CMD) e->source = (int8_t)(swap_map(e->source & 7, a, b) | (e->source & 8));
+        if (e->type == EVT_CMD) e->source = (int8_t)swap_source(e->source, a, b);
     }
     /* an empty seat stays "P<its number>" with its own colour */
     for (int k = 0; k < 2; k++) {

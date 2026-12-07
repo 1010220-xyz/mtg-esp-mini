@@ -97,7 +97,7 @@ static std::string clean_name(const std::string &in, size_t max = NAME_LEN - 1)
 static void state_json(std::string &j)
 {
     int n = game_players(), i, k;
-    j.reserve(4800);
+    j.reserve(6000);
     j = "{";
     key(j, "turn", true); add_int(j, gs.turn);
     key(j, "active"); add_int(j, gs.active);

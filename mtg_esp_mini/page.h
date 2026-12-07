@@ -29,7 +29,7 @@ nav button.on{background:#2e6b8a}
 .t .cm{position:absolute;bottom:3px;left:0;right:0;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 22px;font-size:11px;pointer-events:none}
 .t .cm a,.card .cm a{color:inherit;text-decoration:underline;text-underline-offset:1px;pointer-events:auto}
 .t.hc{padding-bottom:16px}
-/* narrow seats (6-8 players): the name may take two smaller lines */
+/* narrow seats (6-10 players): the name may take two smaller lines */
 .t.nw .cm{font-size:10px;line-height:1.3;padding:0 3px 1px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.t.nw.hc{padding-bottom:26px}
 /* keep the faint -/+ marks level with the number when the name pushes it up */
 .t.hc .pm{bottom:16px}.t.nw.hc .pm{bottom:26px}.card .cm{font-size:15px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -85,7 +85,7 @@ canvas{width:100%;background:#0b0b16;border-radius:8px}
 <header><b>MTG-ESP Mini</b><a href="/wifi">Wi-Fi</a></header>
 <nav id="nav"><button data-t="table">Table</button><button data-t="me">Me</button><button data-t="game">Game</button><button data-t="tools">Tools</button><button data-t="setup">Setup</button></nav>
 
-<div id="p-table"><div id="tbl"></div><p class="hint">Tap left of a life total for −1, right of it for +1. Tap the number for damage, counters, name, colour and result. Tap the timer bar to pass the turn.</p></div>
+<div id="p-table"><div id="tbl"></div><div id="hw"></div><p class="hint">Tap left of a life total for −1, right of it for +1. Tap the number for damage, counters, name, colour and result. Tap the timer bar to pass the turn.</p></div>
 <div id="p-me"><div id="mev"></div></div>
 
 <div id="p-turn" class="sec"><h3>Turn</h3>
@@ -140,7 +140,17 @@ const L={1:[[0,0,320,240]],2:[[0,0,320,120],[0,120,320,120]],3:[[0,0,200,120],[2
 4:[[0,0,160,120],[160,0,160,120],[160,120,160,120],[0,120,160,120]],5:[[0,0,110,120],[110,0,110,120],[220,0,100,240],[110,120,110,120],[0,120,110,120]],
 6:[[0,0,107,120],[107,0,106,120],[213,0,107,120],[213,120,107,120],[107,120,106,120],[0,120,107,120]],
 7:[[0,0,80,120],[80,0,80,120],[160,0,80,120],[240,0,80,240],[160,120,80,120],[80,120,80,120],[0,120,80,120]],
-8:[[0,0,80,120],[80,0,80,120],[160,0,80,120],[240,0,80,120],[240,120,80,120],[160,120,80,120],[80,120,80,120],[0,120,80,120]]};
+8:[[0,0,80,120],[80,0,80,120],[160,0,80,120],[240,0,80,120],[240,120,80,120],[160,120,80,120],[80,120,80,120],[0,120,80,120]],
+9:[[0,0,64,120],[64,0,64,120],[128,0,64,120],[192,0,64,120],[256,0,64,240],[192,120,64,120],[128,120,64,120],[64,120,64,120],[0,120,64,120]],
+10:[[0,0,64,120],[64,0,64,120],[128,0,64,120],[192,0,64,120],[256,0,64,120],[256,120,64,120],[192,120,64,120],[128,120,64,120],[64,120,64,120],[0,120,64,120]]};
+const LMAX=10,APMAX=8;   /* seats; phones the board's own hotspot takes */
+/* 9-10 players: the hotspot can't take everyone, so the board must be on home Wi-Fi */
+function apWarn(n,short){if(n<=APMAX)return '';const ip=DS&&DS.ip;
+ if(ip&&short)return '';
+ const box=t=>`<div class="hwarn" style="border:2px solid #ffb74d;background:#2a2210;color:#ffe0b2;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:14px;text-align:left">⚠ ${t}</div>`;
+ if(ip)return box(`The board's own hotspot takes ${APMAX} phones at most. This board is on home Wi-Fi, so with ${n} players have everyone join <b>${esc(DS.home||'your home Wi-Fi')}</b> and open <b>http://${esc(ip)}</b>${DS.mdns?` (or http://${esc(DS.mdns)}.local)`:''}.`);
+ return box(short?`${n} players, but the board's hotspot takes ${APMAX} phones at most. Connect the board to home Wi-Fi (<a href="/wifi" style="color:#ffd54f">Wi-Fi</a>, top right) and have everyone use that.`
+  :`The board's own hotspot takes ${APMAX} phones at most. For ${n} players, connect the board to your home Wi-Fi first (<a href="/wifi" style="color:#ffd54f">Wi-Fi</a>, top right), then everyone joins that network and opens the board's address (shown on Setup → Device). You can still start the game now.`);}
 const LS=(k,d)=>{try{return localStorage.getItem(k)??d}catch(e){return d}},SS=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 let me=parseInt(LS('knobbyMe','-1')),tab=LS('knobbyTab',LS('knobbyView','table')),S=null,busy=false,open=-1,kind='',LI=null,PC=null;
 let GR='',draft=null,mana=JSON.parse(LS('knobbyMana','[0,0,0,0,0,0]'));
@@ -184,15 +194,15 @@ function tileTap(e,i){const t=e.currentTarget,l=t.querySelector('.l');if(!l)retu
  const f=document.createElement('div');f.className='fl';
  f.style.cssText=d<0?`left:0;width:${lr.left-tr.left}px`:`right:0;width:${tr.right-lr.right}px`;t.appendChild(f);
  act('p='+i+'&d='+d);}
-function drawTable(){const n=S.players.length,lay=L[Math.min(Math.max(n,1),8)],tb=$('tbl');
+function drawTable(){const n=S.players.length,lay=L[Math.min(Math.max(n,1),LMAX)],tb=$('tbl');
  const W=tb.clientWidth,H=Math.round(Math.min(W*0.9,innerHeight*0.6)),ST=n>1?36:0;tb.style.height=H+'px';
  let h='',full=W;lay.forEach(r=>{if(r[3]>=240)full=Math.min(full,r[0]*W/320);});
  for(let i=0;i<n;i++){const r=lay[i],p=S.players[i];let x=r[0]*W/320,w=r[2]*W/320,y,hh;
   if(r[3]>=240||n==1){y=0;hh=H;}else if(r[1]<120){y=0;hh=(H-ST)/2;}else{y=(H+ST)/2;hh=(H-ST)/2;}
-  const fs=Math.max(18,Math.min(w*0.42,hh*0.42));
+  const fs=Math.max(18,Math.min(w*(w<90?0.36:0.42),hh*0.42));   /* 9-10 seats: a bit smaller, wider -/+ zones */
   h+=`<div class="t${p.out?' out':''}${i==me?' me':''}${cmdrs(p).length?' hc':''}${w<130?' nw':''}" onclick="tileTap(event,${i})" style="left:${x}px;top:${y}px;width:${w}px;height:${hh}px;background:${p.color};color:${p.text}">${tileHTML(i,p).replace('class="l"','class="l" style="font-size:'+fs+'px"').replace('class="n"','class="n" style="font-size:'+Math.max(12,Math.min(18,w/7))+'px"')}</div>`;}
  if(n>1)h+=`<div id="strip" class="bar" onclick="if(S.turn>0)act('pass=1')" style="top:${(H-ST)/2}px;height:${ST}px;width:${full}px">${stripTx()}</div>`;
- tb.innerHTML=h;}
+ tb.innerHTML=h;$('hw').innerHTML=apWarn(n,1);}
 
 /* ---------- Me ---------- */
 function drawMe(){const n=S.players.length,m=$('mev');
@@ -259,11 +269,11 @@ function drawPlane(){if(!PC)return;const c0=PC.cards[0],ph=c0&&c0.phen;
  $('pc').innerHTML=h;}
 
 /* ---------- Setup ---------- */
-function dr(k,d,lo,hi){draft[k]=Math.min(hi,Math.max(lo,draft[k]+d));if(k=='np')draft.track=Math.min(draft.np,8);if(draft.track>draft.np)draft.track=draft.np;drawSetup();}
+function dr(k,d,lo,hi){draft[k]=Math.min(hi,Math.max(lo,draft[k]+d));if(k=='np')draft.track=Math.min(draft.np,LMAX);if(draft.track>draft.np)draft.track=draft.np;drawSetup();}
 function drawSetup(){if(!draft)draft={np:S.np,track:S.track,life:S.life0};const P=S.players;
  const same=draft.np==S.np&&draft.track==S.track&&draft.life==S.life0;
  const step=(lb,k,lo,hi)=>`<div class="row"><span class="lbl">${lb}</span><button onclick="dr('${k}',-1,${lo},${hi})">−</button><span class="num">${draft[k]}</span><button onclick="dr('${k}',1,${lo},${hi})">+</button></div>`;
- let h=`<div class="sec"><h3>New game</h3>${step('Players','np',1,8)}${step('Starting life','life',1,999)}
+ let h=`<div class="sec"><h3>New game</h3>${step('Players','np',1,LMAX)}${apWarn(draft.np)}${step('Starting life','life',1,999)}
  <div class="row"><span class="lbl"></span>${[20,25,30,40].map(v=>`<button class="${draft.life==v?'sel':''}" onclick="draft.life=${v};drawSetup()">${v}</button>`).join('')}</div>
  <div class="row"><button class="go" onclick="newGame()">${same?'Start new game':'Start new game with this setup'}</button>${same?'':'<button onclick="draft=null;drawSetup()">Undo changes</button>'}</div>
 </div>
@@ -348,9 +358,9 @@ function newGame(){const d=draft;if(!confirm('Start a new game: '+d.np+' players
    Seats named P1..P8 count as empty. Moving a seated player onto
    someone else's seat swaps the two. */
 let SW=null,SWH='';
-const isDef=n=>/^P[1-9]$/.test(n);
+const isDef=n=>/^P([1-9]|10)$/.test(n);   /* an empty seat: P1..P10 */
 function seatWiz(keep){if(!S)return;const old=$('nmi')?$('nmi').value:'';open=-1;kind='w';if(!SW)SW={sel:null,from:-1};
- const P=S.players,n=P.length,lay=L[Math.min(Math.max(n,1),8)],sel=SW.sel;
+ const P=S.players,n=P.length,lay=L[Math.min(Math.max(n,1),LMAX)],sel=SW.sel;
  let h=`<div class="row" style="justify-content:space-between"><b style="font-size:18px">Seat players</b><button class="go" onclick="closeS();setTab('table')">Done</button></div>
  <div id="swt" class="row">${sel?`<span style="flex:1">Tap the seat for <b>${esc(sel)}</b></span><button onclick="SW.sel=null;SW.from=-1;seatWiz(1)">Cancel</button>`
   :'<span style="opacity:.75;flex:1">Pick a name below (or type a new one), then tap their seat. Tap a seated player to move them.</span>'}</div>
@@ -379,7 +389,7 @@ function seatClear(){if(!confirm('Clear the names from all seats?'))return;
    everything (life, counters, damage, team, colour...), done on the
    device in one step; whoever sat there swaps over. */
 function moveSheet(){if(!S||!(me>=0&&me<S.players.length))return;open=-1;kind='m';
- const P=S.players,n=P.length,lay=L[Math.min(Math.max(n,1),8)];
+ const P=S.players,n=P.length,lay=L[Math.min(Math.max(n,1),LMAX)];
  let h=`<div class="row" style="justify-content:space-between"><b style="font-size:18px">Move ${esc(P[me].name)}</b><button onclick="closeS()">Cancel</button></div>
  <div class="row">Tap the seat to move to. Life, counters and damage move too. Someone already there swaps with you.</div>
  <div class="smap pick">`;
@@ -495,7 +505,7 @@ function chart(){Promise.all([fetch('/chart').then(r=>r.json()),fetch('/state').
  $('leg').innerHTML=s.players.map(p=>`<span style="color:${p.color}">■ ${esc(p.name)} ${p.life}</span>`).join('')+`<span style="opacity:.6">last ${Math.ceil(span/60000)} min</span>`;});}
 addEventListener('resize',()=>S&&draw());
 if(!['table','me','game','tools','setup'].includes(tab))tab='table';
-drawMana();load();setTab(tab);setInterval(load,1000);setInterval(()=>{if(tab=='tools')plane();if(tab=='setup')dset();},5000);
+drawMana();load();setTab(tab);setInterval(load,1000);setInterval(()=>{if(tab=='tools')plane();if(tab=='setup'||(S&&S.np>APMAX))dset();},5000);dset();
 </script></body></html>)HTML";
 
 #endif

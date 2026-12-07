@@ -15,6 +15,10 @@
 #include <esp_random.h>
 #include "game.h"
 #include "api.h"
+
+/* phones the hotspot takes at once; 9-10 players need the board on home Wi-Fi
+   (the phone page warns about this) */
+#define AP_MAX_PHONES 8
 #include "page.h"
 #include "version.h"
 #include "ota.h"
@@ -356,7 +360,7 @@ static void ap_start(void)
 {
   WiFi.mode(WIFI_AP_STA);
   WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
-  if (!WiFi.softAP(ap_ssid, wcfg.ap_pass, 1, 0, 8))
+  if (!WiFi.softAP(ap_ssid, wcfg.ap_pass, 1, 0, AP_MAX_PHONES))
     Serial.printf("[mini] hotspot failed to start\n");
   WiFi.setTxPower(tx_levels[wcfg.tx]);
   ap_running = true;

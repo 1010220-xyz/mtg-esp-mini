@@ -58,7 +58,7 @@ def main():
             # Seat order for every table size: seat 1 top left, then clockwise
             import math
             lay = pg.evaluate("L")
-            for n in range(1, 9):
+            for n in range(1, 11):
                 r = lay[str(n)]
                 assert len(r) == n and r[0][0] == 0 and r[0][1] == 0, (n, r[0])
                 ang = [math.atan2((t[1] + t[3] / 2) - 120, (t[0] + t[2] / 2) - 160) for t in r]
@@ -169,6 +169,33 @@ def main():
             pg.wait_for_timeout(300)
             assert json.loads(get("/state"))["players"][1]["life"] == life1 - 1
             get("/act?p=1&d=1")
+
+            # 9-10 players: the hotspot takes 8 phones, so the page warns (Setup and Table)
+            tab("setup")
+            pg.wait_for_selector("#p-setup:has-text('New game')")
+            assert pg.locator("#p-setup .hwarn").count() == 0
+            plus = pg.locator("#p-setup .row:has(span.lbl:text-is('Players')) button:has-text('+')")
+            for _ in range(10):
+                plus.click()
+            assert pg.inner_text("#p-setup .row:has(span.lbl:text-is('Players')) .num") == "10"
+            assert "8 phones at most" in pg.inner_text("#p-setup .hwarn")
+            pg.click("#p-setup button:has-text('Start new game')")
+            pg.wait_for_selector("#sh button:has-text('Done')")     # the seating screen opens
+            assert pg.locator("#sh :text-is('Empty')").count() == 9      # Ann is seated; P10 counts as empty
+            shot("3e-ten-seating")
+            pg.click("#sh button:has-text('Done')")
+            pg.wait_for_timeout(300)
+            assert pg.locator("#tbl .t").count() == 10
+            assert "8 phones at most" in pg.inner_text("#hw")
+            shot("3f-ten-players")
+            get("/_sethome?ip=192.168.1.50&ssid=Smart")     # on home Wi-Fi: no warning on the table
+            pg.wait_for_selector("#hw:not(:has(.hwarn))", state="attached", timeout=8000)
+            tab("setup")
+            pg.wait_for_selector("#p-setup .hwarn:has-text('192.168.1.50')", timeout=8000)
+            get("/_sethome")
+            get("/act?newgame=1&np=4")
+            tab("table")
+            pg.wait_for_selector("#hw:not(:has(.hwarn))", state="attached")
 
             # Undercity: take the initiative on the Game tab, pick rooms on the sheet and the Me tab
             tab("game")

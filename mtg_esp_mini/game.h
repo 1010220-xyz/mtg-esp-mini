@@ -10,7 +10,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-#define MAX_PLAYERS 8
+#define MAX_PLAYERS 10
 #define NAME_LEN 16              /* 15 bytes + end */
 #define CMDR_LEN 40              /* commander card name: 39 bytes + end */
 #define LIFE_MIN -999
@@ -69,7 +69,7 @@ typedef struct {
 typedef struct {
     uint32_t ts;                 /* plat_ms() when it happened */
     int8_t player;
-    int8_t source;               /* commander damage: source seat (+8 = partner); counter: type */
+    int8_t source;               /* commander damage: source seat (+MAX_PLAYERS = partner); counter: type */
     uint8_t type;                /* EVT_* */
     int16_t delta;               /* life change (commander damage: negative) */
 } log_entry_t;
