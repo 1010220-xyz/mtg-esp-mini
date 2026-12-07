@@ -11,7 +11,7 @@
 #define SETTINGS_MAGIC 0x4D53u   /* "SM" */
 #define SETTINGS_VERSION 1
 #define GAME_MAGIC 0x4D47u       /* "GM" */
-#define GAME_VERSION 2           /* 2: rad, speed, custom counters, Undercity */
+#define GAME_VERSION 3           /* 2: rad, speed, custom counters, Undercity; 3: commander names */
 
 settings_t cfg;
 game_t gs;
@@ -160,6 +160,7 @@ bool game_load(const void *buf, uint32_t len)
     if (gs.deck_n < 0 || gs.deck_n > PLANE_CARD_COUNT) { gs.deck_n = 0; gs.in_play[0] = gs.in_play[1] = -1; }
     if (gs.tunnel_n < 0 || gs.tunnel_n > 5) gs.tunnel_n = 0;
     for (i = 0; i < CUSTOM_COUNT; i++) gs.custom_names[i][NAME_LEN - 1] = '\0';
+    for (i = 0; i < MAX_PLAYERS; i++) gs.cmdr[i][0][CMDR_LEN - 1] = gs.cmdr[i][1][CMDR_LEN - 1] = '\0';
     for (i = 0; i < MAX_PLAYERS; i++) {
         if (gs.uc_depth[i] > 5) gs.uc_depth[i] = 0;
         for (int k = 0; k < gs.uc_depth[i]; k++)
@@ -435,6 +436,13 @@ void set_initiative(int p)
     changed();
 }
 
+void set_commander(int p, int k, const char *name)
+{
+    if (!valid_seat(p) || k < 0 || k > 1) return;
+    snprintf(gs.cmdr[p][k], CMDR_LEN, "%s", name ? name : "");
+    changed();
+}
+
 void set_custom_name(int k, const char *name)
 {
     if (k < 0 || k >= CUSTOM_COUNT) return;
@@ -687,6 +695,10 @@ void rename_seat(int p, const char *name)
     char nm[NAME_LEN];
     if (!valid_seat(p) || name == NULL || name[0] == '\0') return;
     snprintf(nm, sizeof(nm), "%s", name);
+    /* someone else sits here (or the seat is emptied): their commander goes.
+       Naming an empty seat (P1..P8) keeps a commander typed in before. */
+    if (strcasecmp(nm, gs.names[p]) != 0 && (is_default_name(nm) || !is_default_name(gs.names[p])))
+        memset(gs.cmdr[p], 0, sizeof(gs.cmdr[p]));
     memcpy(gs.names[p], nm, NAME_LEN);
     if (!is_default_name(nm)) {
         int saved = use_name(nm, current_palette_color(p));
@@ -747,6 +759,12 @@ void swap_seats(int a, int b)
     SWAP(gs.uc_depth[a], gs.uc_depth[b]);
     SWAP(gs.uc_done[a], gs.uc_done[b]);
     SWAP(gs.uc_pend[a], gs.uc_pend[b]);
+    {
+        char ct[2][CMDR_LEN];
+        memcpy(ct, gs.cmdr[a], sizeof(ct));
+        memcpy(gs.cmdr[a], gs.cmdr[b], sizeof(ct));
+        memcpy(gs.cmdr[b], ct, sizeof(ct));
+    }
     /* commander damage that knocked someone out names its source seat (+8: partner) */
     for (i = 0; i < MAX_PLAYERS; i++)
         if (gs.elim[i].valid && gs.elim[i].type == EVT_CMD) {
@@ -790,6 +808,7 @@ void shuffle_seats(void)
         memcpy(gs.names[i], old.names[from], NAME_LEN);
         gs.team[i] = old.team[from];
         gs.partner[i] = old.partner[from];
+        memcpy(gs.cmdr[i], old.cmdr[from], sizeof(gs.cmdr[i]));
         gs.color_index[i] = old.color_index[from];
         gs.color_override[i] = old.color_override[from];
         gs.color_life[i] = old.color_life[from];

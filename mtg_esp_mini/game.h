@@ -12,6 +12,7 @@
 
 #define MAX_PLAYERS 8
 #define NAME_LEN 16              /* 15 bytes + end */
+#define CMDR_LEN 40              /* commander card name: 39 bytes + end */
 #define LIFE_MIN -999
 #define LIFE_MAX 999
 #define COUNTER_COUNT 14         /* see counter names on the phone page */
@@ -106,6 +107,9 @@ typedef struct {
     char result_name[MAX_PLAYERS][NAME_LEN];
     /* table */
     int8_t monarch, initiative, day_night, spare;
+    /* each seat's commander and partner card names ("" = not set); they stay
+       with the player across games and seat moves */
+    char cmdr[MAX_PLAYERS][2][CMDR_LEN];
     /* custom counters: the names are the table's, kept across games ("" = unused) */
     char custom_names[CUSTOM_COUNT][NAME_LEN];
     /* Undercity (the initiative's dungeon), per seat */
@@ -173,6 +177,7 @@ void rename_seat(int p, const char *name);
 void shuffle_seats(void);
 void swap_seats(int a, int b);          /* a player moves seats, with everything */
 void set_custom_name(int k, const char *name);  /* k 0..3; "" removes it */
+void set_commander(int p, int k, const char *name);   /* k 0 commander, 1 partner; "" clears */
 
 /* ---------- Undercity ---------- */
 int  uc_room(int p);                      /* 0 = not in the dungeon */

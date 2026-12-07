@@ -70,7 +70,8 @@ tag is the same number with a v (`v0.1.04`).
   is a fixed width, a little wider than two digits (`.t .l` min-width
   2.3ch with tabular digits), so it doesn't shrink at 9 life or less;
   only 3+ characters (100, -10) widen it. Tested at 39 and 5 life.
-- 0.1.07: not built yet (current `main`, includes the 0.1.06 table taps). **The saved game
+- 0.1.07: **built by the user** (2026-12-07), not released; board results
+  not in yet. Includes the 0.1.06 table taps. **The saved game
   is reset once** (game save version 1 -> 2; settings, saved names and
   stats are kept; the user said there are no saved games to keep).
   - New counters: Rad (8), Speed (9, stops at 4).
@@ -98,13 +99,33 @@ tag is the same number with a v (`v0.1.04`).
   - Known gaps: "Undo pass" doesn't undo an upkeep venture, and life
     "Undo" doesn't give the initiative back (same as the monarch);
     use "Back a room".
+- 0.1.08: not built yet (current `main`). **The saved game is reset once
+  more** coming from 0.1.07 (game save version 2 -> 3).
+  - Commander names: each seat can have a commander and (with Partner
+    on) a partner card name, up to 39 bytes (`gs.cmdr[p][0/1]`). Set on
+    the seat's sheet → Commander → Set/Change (its own screen, kind 'k',
+    so polling doesn't wipe the typing). Shown underlined along the
+    bottom of the seat on the Table tab and under the name on the Me
+    card; tapping the name opens `scryfall.com/search?q=<name>` in a new
+    tab. Only the name text is a link; the rest of the strip still does
+    -1/+1. Narrow seats (6-8 players) wrap it to two small lines.
+  - Stays with the player: new games, Move to another seat, Randomize
+    seats. Cleared when someone else sits down (a different real name)
+    or the seat is emptied (P1..P8); naming an empty seat keeps it, and
+    so does changing only upper/lower case. Fixing a typo in a player's
+    name does clear it (it counts as a different player).
+  - Request `/act?p=N&ck=0|1&cmdr=<name>` (empty clears). State JSON per
+    player: `cm` = [commander, partner].
+  - Idea: remember a commander with each saved name (would change the
+    settings save, resetting saved names and stats once).
 
 ## Next steps
 
-0. Build 0.1.07 (game.cpp/api.cpp/page.h changed; the .ino didn't).
+0. Build 0.1.08 (game.cpp/api.cpp/page.h changed; the .ino didn't).
    First boot logs `no saved game: new game` once (the save layout
    changed). Try: Rad/Speed, a custom counter, take the initiative and
-   walk the Undercity to the Throne.
+   walk the Undercity to the Throne, set a commander and tap its name on
+   the Table tab.
 1. (done) v0.1.05 released, so its board code compiled.
 2. The board (0.1.04) updates to 0.1.05 with Check for updates. This uses
    the GitHub API path: look for `[ota] latest release 0.1.05 (running
@@ -129,8 +150,9 @@ tag is the same number with a v (`v0.1.04`).
 
 On the PC (`test/build.sh` builds `test/mini-host` from the real game and
 API code, with address/undefined-behaviour checks):
-- `test/test_game.py`: 27 rule tests (0.1.07 added rad/speed, custom
-  counters, Undercity path, Undercity steal/upkeep/move). Life, group changes and teams,
+- `test/test_game.py`: 29 rule tests (0.1.07 added rad/speed, custom
+  counters, Undercity path, Undercity steal/upkeep/move; 0.1.08
+  commander names and commander names with Randomize seats). Life, group changes and teams,
   commander and partner damage, counters, elimination (0 life, 21
   commander, 10 poison) and bring-back undo, undo, results and stats,
   names and colours, Turn Tracker and timers, random first player,
@@ -138,7 +160,9 @@ API code, with address/undefined-behaviour checks):
   seats, bring back after a move), life chart, reboot, dice, Planechase,
   version compare.
 - `test/test_page.py`: headless Chrome at 390x844, every tab, no JS
-  errors; card lookup (empty does nothing, Enter opens the Scryfall
+  errors; commander name (set, shown on the tile, tap opens Scryfall without
+  changing life or opening the sheet, the strip beside it still takes
+  -1); card lookup (empty does nothing, Enter opens the Scryfall
   search in a new tab, Scryfall faked); Rad/Speed rows, adding a custom counter, Undercity from the
   Game tab, the sheet and the Me tab's room choice; seating screen (add, seat, move, swap, clear); Me tab move;
   seat order 1 top left then clockwise for 1 to 8 players; every update

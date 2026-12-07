@@ -73,8 +73,9 @@ int version_cmp(const char *a, const char *b)
     return 0;
 }
 
-/* Names: printable text, at most 15 bytes, not cut inside a UTF-8 letter. */
-static std::string clean_name(const std::string &in)
+/* Names: printable text, at most max bytes (15 for player names), not cut
+   inside a UTF-8 letter. */
+static std::string clean_name(const std::string &in, size_t max = NAME_LEN - 1)
 {
     std::string out;
     size_t i = 0;
@@ -83,7 +84,7 @@ static std::string clean_name(const std::string &in)
         size_t n = c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 0;
         if (n == 0 || i + n > in.size()) { i++; continue; }      /* broken byte */
         if (n == 1 && (c < 0x20 || c == 0x7F)) { i++; continue; }
-        if (out.size() + n > NAME_LEN - 1) break;
+        if (out.size() + n > max) break;
         out.append(in, i, n);
         i += n;
     }
@@ -96,7 +97,7 @@ static std::string clean_name(const std::string &in)
 static void state_json(std::string &j)
 {
     int n = game_players(), i, k;
-    j.reserve(4000);
+    j.reserve(4800);
     j = "{";
     key(j, "turn", true); add_int(j, gs.turn);
     key(j, "active"); add_int(j, gs.active);
@@ -138,6 +139,7 @@ static void state_json(std::string &j)
         key(j, "c"); j += '[';
         for (k = 0; k < COUNTER_COUNT; k++) { if (k) j += ','; add_int(j, gs.counters[i][k]); }
         j += ']';
+        key(j, "cm"); j += '['; json_str(j, gs.cmdr[i][0]); j += ','; json_str(j, gs.cmdr[i][1]); j += ']';
         key(j, "uc"); add_int(j, uc_room(i));      /* Undercity room, 0 = not in it */
         key(j, "ud"); add_int(j, gs.uc_done[i]);   /* Undercity completed */
         key(j, "up"); add_int(j, gs.uc_pend[i]);   /* ventures waiting for a room choice */
@@ -299,6 +301,8 @@ static int act(const api_args_t &a, std::string &body, std::string &type)
         set_initiative(num(a, "initiative"));
     } else if (has(a, "cname")) {                 /* name a custom counter ("" removes it) */
         set_custom_name(num(a, "cname"), clean_name(str(a, "name")).c_str());
+    } else if (has(a, "cmdr") && seat) {          /* commander card name (ck=1: partner) */
+        set_commander(p, num(a, "ck"), clean_name(str(a, "cmdr"), CMDR_LEN - 1).c_str());
     } else if (has(a, "uc") && seat) {            /* Undercity */
         std::string u = str(a, "uc");
         if (u == "venture") uc_venture(p);

@@ -506,6 +506,49 @@ def undercity_steal_and_upkeep(h):
     assert uc(h, 0) == (2, 0, 0) and uc(h, 2) == (0, 0, 0) and h.state()["initiative"] == 0
 
 
+def cm(h, p):
+    return h.state()["players"][p]["cm"]
+
+
+@test
+def commander_names(h):
+    q = urllib.parse.quote
+    h.act("p=0&ck=0&cmdr=" + q("  Atraxa, Praetors' Voice  "))
+    h.act("p=0&ck=1&cmdr=" + q("Thrasios, Triton Hero"))
+    assert cm(h, 0) == ["Atraxa, Praetors' Voice", "Thrasios, Triton Hero"]
+    long = "Asmoranomardicadaistinaculdacar" + "é" * 10      # 31 + 20 bytes
+    h.act("p=1&ck=0&cmdr=" + q(long))
+    c = cm(h, 1)[0]
+    assert len(c.encode()) <= 39 and long.startswith(c), c   # cut between letters
+    h.act("p=0&ck=1&cmdr=")             # clear the partner
+    assert cm(h, 0) == ["Atraxa, Praetors' Voice", ""]
+    assert h.get("/_reboot")[1] == "ok"
+    h.act("newgame=1")                  # stays with the player across games
+    assert cm(h, 0)[0] == "Atraxa, Praetors' Voice"
+    h.act("p=2&ck=0&cmdr=Edgar%20Markov")
+    h.act("p=2&name=Cam")               # naming an empty seat keeps it
+    assert cm(h, 2)[0] == "Edgar Markov"
+    h.act("p=2&name=cam")               # same name, other case: kept
+    assert cm(h, 2)[0] == "Edgar Markov"
+    h.act("p=2&name=Dee")               # someone else sits down: cleared
+    assert cm(h, 2) == ["", ""]
+    h.act("p=0&name=Ann")
+    h.act("swap=0&with=3")              # moves with the player
+    assert cm(h, 3)[0] == "Atraxa, Praetors' Voice" and cm(h, 0)[0] == ""
+    h.act("p=3&name=P4")                # seat emptied: cleared
+    assert cm(h, 3) == ["", ""]
+
+
+@test
+def commander_follows_shuffle(h):
+    for i, n in enumerate(["A", "B", "C", "D"]):
+        h.act("p=%d&name=%s" % (i, n))
+        h.act("p=%d&ck=0&cmdr=Cmd%s" % (i, n))
+    h.act("shuffle=1")
+    for p in h.state()["players"]:
+        assert p["cm"][0] == "Cmd" + p["name"], p
+
+
 @test
 def version_compare(h):
     def vc(a, b):

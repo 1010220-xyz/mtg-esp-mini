@@ -25,6 +25,14 @@ nav button.on{background:#2e6b8a}
 .t .l{font-weight:800;line-height:1;font-variant-numeric:tabular-nums;min-width:2.3ch;text-align:center}.t .tm{font-size:12px;opacity:.9}.t .bd{font-size:10px;opacity:.85;text-align:center;padding:0 2px}
 /* tap left of the life number = -1, right of it = +1, the number itself = the seat's sheet */
 .t .pm{position:absolute;top:0;bottom:0;display:flex;align-items:center;font-size:26px;font-weight:700;opacity:.45;pointer-events:none;padding:0 6px}
+/* the commander's name along the bottom: only the name itself is a link (Scryfall), the rest of the strip still takes -1/+1 taps */
+.t .cm{position:absolute;bottom:3px;left:0;right:0;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 22px;font-size:11px;pointer-events:none}
+.t .cm a,.card .cm a{color:inherit;text-decoration:underline;text-underline-offset:1px;pointer-events:auto}
+.t.hc{padding-bottom:16px}
+/* narrow seats (6-8 players): the name may take two smaller lines */
+.t.nw .cm{font-size:10px;line-height:1.3;padding:0 3px 1px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.t.nw.hc{padding-bottom:26px}
+/* keep the faint -/+ marks level with the number when the name pushes it up */
+.t.hc .pm{bottom:16px}.t.nw.hc .pm{bottom:26px}.card .cm{font-size:15px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .t .fl{position:absolute;top:0;bottom:0;background:rgba(255,255,255,.28);pointer-events:none;animation:fl .35s forwards}
 @keyframes fl{to{opacity:0}}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:6px;background:#15151f;border:2px solid #333;padding:0 8px;font-size:13px;white-space:nowrap}
@@ -121,6 +129,10 @@ const UR=['','Secret Entrance','Forge','Lost Well','Trap!','Arena','Stash','Arch
 const US=['','Entrance','Forge','Well','Trap','Arena','Stash','Archives','Catacombs','Throne'];
 const UE=['','Search your library for a basic land, put it in your hand, shuffle.','Put two +1/+1 counters on target creature.','Scry 2.','Target player loses 5 life.','Goad target creature.','Create a Treasure token.','Draw a card.','Create a 4/1 black Skeleton creature token with menace.','Reveal your top ten cards, put a creature card from them onto the battlefield with three +1/+1 counters; it has hexproof until your next turn. Shuffle.'];
 const UX=[[1],[2,3],[4,5],[5,6],[7],[7,8],[8],[9],[9],[1]];
+/* a seat's commander (and partner, when partner is on) as Scryfall links, or '' */
+const SF=n=>'https://scryfall.com/search?q='+encodeURIComponent(n);
+function cmdrs(p){return ((p.cm||[]).filter((n,k)=>n&&(k==0||p.pt)));}
+function cmdrLinks(p){return cmdrs(p).map(n=>`<a href="${SF(n)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${esc(n)}</a>`).join(' + ');}
 const RN=['None','Eliminated','Scooped','Won'],TN=['–','A','B','C','D'],CLK=[0,10,15,20,25,30,45];
 /* Seat positions on a 320x240 table: [x,y,w,h]. Seat 1 is top left, then
    clockwise (along the top, down the right, back along the bottom). */
@@ -163,7 +175,7 @@ function tileHTML(i,p){let b=cBadges(p);if(p.up>0)b.unshift('UC: pick!');else if
  let t='';if(S.tracker&&S.turn>0){t=S.clock>0?fmt(Math.max(0,S.clock*60000-p.t)):fmt(p.t);}
  return `<div class="n">${(S.active==i?'▶ ':'')+(i==me?'★ ':'')+esc(p.name)}${p.team?' ('+p.team+')':''}</div>
  <div class="l">${p.life}</div><div class="tm">${t}</div><div class="bd">${b.join(' · ')}</div>
- <div class="pm" style="left:0">−</div><div class="pm" style="right:0">+</div>`;}
+ <div class="pm" style="left:0">−</div><div class="pm" style="right:0">+</div>${cmdrs(p).length?`<div class="cm">${cmdrLinks(p)}</div>`:''}`;}
 /* a tap on a seat: left of the life number takes 1, right of it adds 1,
    on the number (its width, any height) opens the seat's sheet */
 function tileTap(e,i){const t=e.currentTarget,l=t.querySelector('.l');if(!l)return sheet(i);
@@ -178,7 +190,7 @@ function drawTable(){const n=S.players.length,lay=L[Math.min(Math.max(n,1),8)],t
  for(let i=0;i<n;i++){const r=lay[i],p=S.players[i];let x=r[0]*W/320,w=r[2]*W/320,y,hh;
   if(r[3]>=240||n==1){y=0;hh=H;}else if(r[1]<120){y=0;hh=(H-ST)/2;}else{y=(H+ST)/2;hh=(H-ST)/2;}
   const fs=Math.max(18,Math.min(w*0.42,hh*0.42));
-  h+=`<div class="t${p.out?' out':''}${i==me?' me':''}" onclick="tileTap(event,${i})" style="left:${x}px;top:${y}px;width:${w}px;height:${hh}px;background:${p.color};color:${p.text}">${tileHTML(i,p).replace('class="l"','class="l" style="font-size:'+fs+'px"').replace('class="n"','class="n" style="font-size:'+Math.max(12,Math.min(18,w/7))+'px"')}</div>`;}
+  h+=`<div class="t${p.out?' out':''}${i==me?' me':''}${cmdrs(p).length?' hc':''}${w<130?' nw':''}" onclick="tileTap(event,${i})" style="left:${x}px;top:${y}px;width:${w}px;height:${hh}px;background:${p.color};color:${p.text}">${tileHTML(i,p).replace('class="l"','class="l" style="font-size:'+fs+'px"').replace('class="n"','class="n" style="font-size:'+Math.max(12,Math.min(18,w/7))+'px"')}</div>`;}
  if(n>1)h+=`<div id="strip" class="bar" onclick="if(S.turn>0)act('pass=1')" style="top:${(H-ST)/2}px;height:${ST}px;width:${full}px">${stripTx()}</div>`;
  tb.innerHTML=h;}
 
@@ -189,7 +201,7 @@ function drawMe(){const n=S.players.length,m=$('mev');
  const p=S.players[me],mine=S.active==me&&S.turn>0;
  let t='';if(S.tracker&&S.turn>0)t=S.clock>0?'Clock '+fmt(Math.max(0,S.clock*60000-p.t)):'My time '+fmt(p.t);
  let h=`<div class="card${p.out?' out':''}" style="background:${p.color};color:${p.text}">
- <div class="nm">${mine?'▶ ':''}${esc(p.name)}${p.team?' (team '+p.team+')':''}${p.out?' · out':''}</div>
+ <div class="nm">${mine?'▶ ':''}${esc(p.name)}${p.team?' (team '+p.team+')':''}${p.out?' · out':''}</div>${cmdrs(p).length?`<div class="cm">${cmdrLinks(p)}</div>`:''}
  <div class="big">${p.life}</div><div class="sub">${[t].concat(badges(me,p)).filter(x=>x).join(' · ')}</div>
  <div class="pmrow"><button onclick="act('p=${me}&d=-5')">−5</button><button onclick="act('p=${me}&d=-1')">−1</button><button onclick="act('p=${me}&d=1')">+1</button><button onclick="act('p=${me}&d=5')">+5</button></div>
  <div class="pmrow"><button style="font-size:16px" onclick="sheet(${me})">Damage, counters &amp; more</button><button style="font-size:16px" onclick="GM=0;setTab('game')">Drain / group</button></div></div>`;
@@ -387,6 +399,7 @@ function sheet(i,keep){if(!S||!S.players[i])return;open=i;kind='p';const p=S.pla
  <div class="row" style="justify-content:center"><button onclick="act('p=${i}&d=-5')">−5</button><button onclick="act('p=${i}&d=-1')">−1</button><button onclick="act('p=${i}&d=1')">+1</button><button onclick="act('p=${i}&d=5')">+5</button></div>
  <div class="row"><button onclick="setMe(me==${i}?-1:${i})">${i==me?'★ This is me (tap to clear)':'This is me'}</button>
  <button onclick="act('partner=${i}&on=${p.pt?0:1}')">Partner: ${p.pt?'On':'Off'}</button></div>
+ <div class="row"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Commander: ${cmdrs(p).length?cmdrLinks(p):'<span style="opacity:.6">not set</span>'}</span><button onclick="cmdrSheet(${i})">${cmdrs(p).length?'Change':'Set'}</button></div>
  <div class="row"><button onclick="nameSheet(${i})">Rename</button><button onclick="colorSheet(${i})"><span class="sw" style="display:inline-block;width:14px;height:14px;background:${p.color};vertical-align:-2px;border-width:1px"></span> Colour</button>
  <button onclick="act('p=${i}&team=${(p.tm+1)%5}')">Team ${TN[p.tm]}</button>
  ${p.out?`<button class="go" onclick="act('p=${i}&out=0')">Bring back</button>`:`<button class="warn" onclick="if(confirm('Knock this player out?'))act('p=${i}&out=1')">Knock out</button>`}</div>
@@ -424,6 +437,17 @@ function nameSheet(i){open=i;kind='n';const p=S.players[i];
  const nm=(LI&&LI.names)||[];
  if(nm.length)h+='<h3>Saved names</h3><div class="row">'+nm.map(n=>`<button onclick="act('p=${i}&name='+encodeURIComponent(${JSON.stringify(n).replace(/"/g,'&quot;')})).then(()=>back(${i}))">${esc(n)}</button>`).join('')+'</div>';
  showS(h);if(!LI)lists().then(()=>{if(kind=='n'&&open==i){const v=$('nmi').value;nameSheet(i);$('nmi').value=v;}});}
+/* commander (and partner) card names for seat i: shown on the table, tap = Scryfall */
+function cmdrSheet(i){open=i;kind='k';const p=S.players[i],cm=p.cm||['',''];
+ const box=(k,ph)=>`<input id="cmi${k}" maxlength="39" value="${esc(cm[k])}" placeholder="${ph}" autocomplete="off" autocapitalize="words" style="flex:1;min-width:0" onkeydown="if(event.key=='Enter')cmdrSave(${i})">`;
+ let h=`<div class="row" style="justify-content:space-between"><b style="font-size:18px">Commander for ${esc(p.name)}</b><button onclick="back(${i})">Back</button></div>
+ <div class="row">${box(0,'Commander card name')}</div>`;
+ h+=p.pt?`<div class="row">${box(1,'Partner card name')}</div>`:`<p class="hint" style="text-align:left;margin:0 0 6px">Two commanders? Turn Partner on in the seat's sheet first.</p>`;
+ h+=`<div class="row"><button class="go" onclick="cmdrSave(${i})">Save</button><button onclick="['cmi0','cmi1'].forEach(x=>{if($(x))$(x).value='';})">Clear</button></div>
+ <p class="hint" style="text-align:left;margin:0">Shown at the bottom of the seat on the table. Tap the name there to look the card up on Scryfall.</p>`;
+ showS(h);setTimeout(()=>{const e=$('cmi0');if(e&&!cm[0])e.focus();},50);}
+function cmdrSave(i){const q=[0,1].filter(k=>$('cmi'+k)).map(k=>act('p='+i+'&ck='+k+'&cmdr='+encodeURIComponent($('cmi'+k).value.trim())));
+ Promise.all(q).then(()=>back(i));}
 function colorSheet(i){open=i;kind='c';const p=S.players[i];
  let h=`<div class="row" style="justify-content:space-between"><b style="font-size:18px">Colour for ${esc(p.name)}</b><button onclick="back(${i})">Back</button></div>
  <div class="row"><button class="${p.ci<0&&!p.lc?'sel':''}" onclick="act('p=${i}&color=-1').then(()=>back(${i}))">Seat default</button>

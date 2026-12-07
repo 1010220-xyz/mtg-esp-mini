@@ -141,6 +141,35 @@ def main():
             shot("3a-card-lookup")
             tab("table")
 
+            # Commander name: set on the sheet, shown on the tile, tap = Scryfall (life unchanged)
+            pg.locator("#tbl .t").nth(1).click()
+            pg.wait_for_selector("#sh:has-text('Commander: not set')")
+            pg.click("#sh button:has-text('Set')")
+            pg.wait_for_selector("#cmi0")
+            assert pg.locator("#cmi1").count() == 0     # no partner box with partner off
+            pg.fill("#cmi0", "Atraxa, Praetors' Voice")
+            pg.press("#cmi0", "Enter")
+            pg.wait_for_selector("#sh:has-text('Commander: Atraxa')")
+            pg.click("#sh button:has-text('Close')")
+            link = pg.locator("#tbl .t").nth(1).locator(".cm a")
+            assert link.inner_text() == "Atraxa, Praetors' Voice"
+            life1 = json.loads(get("/state"))["players"][1]["life"]
+            with pg.context.expect_page() as newtab:
+                link.click()
+            card = newtab.value
+            card.wait_for_load_state()
+            assert card.url.startswith("https://scryfall.com/search?q=Atraxa"), card.url
+            card.close()
+            pg.wait_for_timeout(300)
+            assert json.loads(get("/state"))["players"][1]["life"] == life1
+            assert not pg.locator("#sheet").is_visible()
+            shot("3d-commander")
+            tile = pg.locator("#tbl .t").nth(1).bounding_box()   # the strip beside the name still takes taps
+            pg.mouse.click(tile["x"] + 8, tile["y"] + tile["height"] - 6)
+            pg.wait_for_timeout(300)
+            assert json.loads(get("/state"))["players"][1]["life"] == life1 - 1
+            get("/act?p=1&d=1")
+
             # Undercity: take the initiative on the Game tab, pick rooms on the sheet and the Me tab
             tab("game")
             assert "Custom counters" in pg.inner_text("#p-game") and "Lore" in pg.inner_text("#p-game")
