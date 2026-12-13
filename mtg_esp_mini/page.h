@@ -2,7 +2,8 @@
    (knobby_web.cpp) so both look and work the same; changes: no display
    settings (Setup > Device instead), Interplanar Tunnel picks here,
    seating screen, Undercity, custom counters, card lookup (Scryfall),
-   two games on one board (Game A / Game B switch at the top). */
+   two games on one board (Game A / Game B switch at the top),
+   commander history (Played before, on the Commander screen). */
 #ifndef MINI_PAGE_H
 #define MINI_PAGE_H
 
@@ -83,6 +84,8 @@ canvas{width:100%;background:#0b0b16;border-radius:8px}
 .smap{position:relative;width:100%;padding-top:62%;margin:8px 0}
 .smap button{position:absolute;border:2px solid #000;border-radius:6px;padding:2px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:15px;font-weight:700;overflow:hidden;white-space:nowrap}
 .smap button small{font-size:11px;font-weight:400;opacity:.8}
+/* Played before: a commander chip with its small forget button */
+.chp{display:inline-flex;max-width:100%;min-width:0}.chp button:first-child{border-radius:8px 0 0 8px;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chp button.x{border-radius:0 8px 8px 0;padding:0 9px;opacity:.7;margin-left:1px}
 .smap button.emp{background:#22222f!important;color:#bbb!important;border:2px dashed #666;font-weight:400}
 .smap.pick button:not(.sel){outline:2px solid #80cbc4;outline-offset:-5px}
 #swt{font-size:15px;margin:4px 0;min-height:36px}
@@ -388,13 +391,13 @@ function drawSetup(){if(!draft)draft={np:S.np,track:S.track,life:S.life0};const 
 /* Setup: reset stats, forget saved names (asks first) */
 function setupDo(q){return fetch('/act?'+q).then(()=>lists()).then(()=>{if(tab=='setup')drawSetup();});}
 function statsReset(){if(confirm('Reset player stats? Every player\'s wins, outs and scoops go back to 0. This can\'t be undone.'))setupDo('statsreset=1');}
-function namesClear(){if(confirm('Forget all saved names? Players at the table keep their names.'))setupDo('namesclear=1');}
-function delName(k){const n=LI&&LI.names[k];if(n!=null&&confirm('Forget the saved name "'+n+'"? Seated players keep their names.'))setupDo('delname='+encodeURIComponent(n)).then(closeS);}
+function namesClear(){if(confirm('Forget all saved names, and the commanders each one played before? Players at the table keep their names.'))setupDo('namesclear=1');}
+function delName(k){const n=LI&&LI.names[k];if(n!=null&&confirm('Forget the saved name "'+n+'" and the commanders they played before? Seated players keep their names.'))setupDo('delname='+encodeURIComponent(n)).then(closeS);}
 /* a saved name's menu: Rename (stats and seats follow; onto another saved name = merge) or Forget */
 function snSheet(k){const n=LI&&LI.names[k];if(n==null)return;open=-1;kind='sn';
  showS(`<div class="row" style="justify-content:space-between"><b style="font-size:18px">${esc(n)}</b><button onclick="closeS()">Close</button></div>
  <div class="row"><input id="sni" maxlength="15" value="${esc(n)}" style="flex:1"><button class="go" onclick="snRename(${k})">Rename</button></div>
- <p class="hint" style="text-align:left">Renaming keeps this player's colour and moves their stats to the new name. If the new name already has stats, they're added together. Anyone sitting at the table with this name is renamed too.</p>
+ <p class="hint" style="text-align:left">Renaming keeps this player's colour and moves their stats and commanders played before to the new name. If the new name already has stats, they're added together (and the commander lists put together). Anyone sitting at the table with this name is renamed too.</p>
  <div class="row"><button class="warn" onclick="delName(${k})">Forget this name</button></div><p id="snr" class="hint" style="text-align:left"></p>`);}
 function snRename(k){const n=LI&&LI.names[k],v=$('sni').value.trim();if(n==null||!v||v==n)return closeS();
  if(/^P([1-9]|10)$/.test(v)){$('snr').textContent='P1 to P10 are empty-seat names: pick another name.';return;}
@@ -576,14 +579,26 @@ function nameSheet(i){open=i;kind='n';const p=S.players[i];
  if(nm.length)h+='<h3>Saved names</h3><div class="row">'+nm.map(n=>`<button onclick="act('p=${i}&name='+encodeURIComponent(${JSON.stringify(n).replace(/"/g,'&quot;')})).then(()=>back(${i}))">${esc(n)}</button>`).join('')+'</div>';
  showS(h);if(!LI)lists().then(()=>{if(kind=='n'&&open==i){const v=$('nmi').value;nameSheet(i);$('nmi').value=v;}});}
 /* commander (and partner) card names for seat i: shown on the table, tap = Scryfall */
-function cmdrSheet(i){open=i;kind='k';const p=S.players[i],cm=p.cm||['',''];
- const box=(k,ph)=>`<input id="cmi${k}" maxlength="39" value="${esc(cm[k])}" placeholder="${ph}" autocomplete="off" autocapitalize="words" style="flex:1;min-width:0" onkeydown="if(event.key=='Enter')cmdrSave(${i})">`;
+function cmdrSheet(i,fresh){open=i;kind='k';const p=S.players[i],cm=p.cm||['',''];CMF=0;
+ const box=(k,ph)=>`<input id="cmi${k}" maxlength="39" value="${esc(cm[k])}" placeholder="${ph}" autocomplete="off" autocapitalize="words" style="flex:1;min-width:0" onfocus="CMF=${k}" onkeydown="if(event.key=='Enter')cmdrSave(${i})">`;
  let h=`<div class="row" style="justify-content:space-between"><b style="font-size:18px">Commander for ${esc(p.name)}</b><button onclick="back(${i})">Back</button></div>
  <div class="row">${box(0,'Commander card name')}</div>`;
  h+=p.pt?`<div class="row">${box(1,'Partner card name')}</div>`:`<p class="hint" style="text-align:left;margin:0 0 6px">Two commanders? Turn Partner on in the seat's sheet first.</p>`;
+ /* commanders this player used before (the board remembers them by name, newest first): tap = into the box */
+ const hi=cmdHist(p.name);
+ if(hi.length)h+=`<h3>Played before</h3><div class="row">`+hi.map(c=>`<span class="chp"><button onclick="cmPick(this)" data-c="${esc(c)}">${esc(c)}</button><button class="x" onclick="cmForget(${i},this)" data-c="${esc(c)}" aria-label="Forget">✕</button></span>`).join('')+`</div>`;
  h+=`<div class="row"><button class="go" onclick="cmdrSave(${i})">Save</button><button onclick="['cmi0','cmi1'].forEach(x=>{if($(x))$(x).value='';})">Clear</button></div>
- <p class="hint" style="text-align:left;margin:0">Shown at the bottom of the seat on the table. Tap the name there to look the card up on Scryfall.</p>`;
- showS(h);setTimeout(()=>{const e=$('cmi0');if(e&&!cm[0])e.focus();},50);}
+ <p class="hint" style="text-align:left;margin:0">Shown at the bottom of the seat on the table. Tap the name there to look the card up on Scryfall.${isDef(p.name)?'':' Commanders saved here are offered again next time '+esc(p.name)+' plays.'}</p>`;
+ showS(h);
+ if(!fresh){setTimeout(()=>{const e=$('cmi0');if(e&&!cm[0]&&!hi.length)e.focus();},50);
+  lists().then(()=>{if(kind=='k'&&open==i){const v=[0,1].map(k=>$('cmi'+k)?$('cmi'+k).value:null),f=CMF;cmdrSheet(i,true);v.forEach((x,k)=>{if(x!=null&&$('cmi'+k))$('cmi'+k).value=x;});CMF=f;}});}}
+let CMF=0;   /* the commander box a "Played before" tap fills: the last one tapped into */
+function cmdHist(n){if(!LI||!LI.cmdh||isDef(n))return [];const l=n.toLowerCase(),e=LI.cmdh.find(x=>x[0].toLowerCase()==l);return e?e.slice(1):[];}
+function cmPick(b){const c=b.dataset.c;let k=CMF;if(!$('cmi'+k))k=0;$('cmi'+k).value=c;
+ if(k==0&&$('cmi1'))CMF=1;}   /* with Partner on, the next tap fills the partner box */
+function cmForget(i,b){const c=b.dataset.c;if(!confirm(`Forget ${c} for ${S.players[i].name}?`))return;
+ const v=[0,1].map(k=>$('cmi'+k)?$('cmi'+k).value:null),f=CMF;
+ fetch('/act?chdel='+encodeURIComponent(S.players[i].name)+'&card='+encodeURIComponent(c)).then(()=>lists()).then(()=>{if(kind=='k'&&open==i){cmdrSheet(i,true);v.forEach((x,k)=>{if(x!=null&&$('cmi'+k))$('cmi'+k).value=x;});CMF=f;}});}
 function cmdrSave(i){const q=[0,1].filter(k=>$('cmi'+k)).map(k=>act('p='+i+'&ck='+k+'&cmdr='+encodeURIComponent($('cmi'+k).value.trim())));
  Promise.all(q).then(()=>back(i));}
 function colorSheet(i){open=i;kind='c';const p=S.players[i];

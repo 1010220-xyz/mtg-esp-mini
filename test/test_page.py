@@ -201,6 +201,61 @@ def main():
             assert json.loads(get("/state"))["players"][1]["life"] == life1 - 1
             get("/act?p=1&d=1")
 
+            # Commander history: "Played before" on the Commander screen, for a named player
+            q = urllib.parse.quote
+            for c in ["Krenko, Mob Boss", "Tymna the Weaver", "Thrasios, Triton Hero"]:
+                get("/act?p=1&ck=0&cmdr=" + q(c))
+            pg.wait_for_timeout(1200)
+            pg.locator("#tbl .t").nth(1).click()
+            pg.click("#sh button:has-text('Change')")
+            pg.wait_for_selector("#sh .chp")
+            chips = pg.locator("#sh .chp button:not(.x)").all_inner_texts()
+            assert chips == ["Thrasios, Triton Hero", "Tymna the Weaver", "Krenko, Mob Boss", "Atraxa, Praetors' Voice"], chips
+            pg.click("#sh .chp button:has-text('Krenko')")
+            assert pg.input_value("#cmi0") == "Krenko, Mob Boss"
+            shot("3e-played-before")
+            pg.click("#sh button.go:has-text('Save')")
+            pg.wait_for_selector("#sh:has-text('Commander: Krenko')")
+            assert json.loads(get("/lists"))["cmdh"][0][:2] == ["Ann", "Krenko, Mob Boss"]
+            # Partner on: two taps fill commander, then partner
+            get("/act?partner=1&on=1")
+            pg.wait_for_timeout(1200)
+            pg.click("#sh button:has-text('Change')")
+            pg.wait_for_selector("#sh .chp")
+            pg.click("#sh .chp button:has-text('Tymna')")
+            pg.click("#sh .chp button:has-text('Thrasios')")
+            assert pg.input_value("#cmi0") == "Tymna the Weaver" and pg.input_value("#cmi1") == "Thrasios, Triton Hero"
+            pg.click("#cmi0")                        # tapped into a box: the next pick goes there
+            pg.click("#sh .chp button:has-text('Krenko')")
+            assert pg.input_value("#cmi0") == "Krenko, Mob Boss" and pg.input_value("#cmi1") == "Thrasios, Triton Hero"
+            # forget one (asks first); what's typed stays
+            ok[0] = False
+            pg.locator("#sh .chp:has-text('Tymna') button.x").click()
+            pg.wait_for_timeout(300)
+            assert any("Forget Tymna" in m for m in asked)
+            assert "Tymna the Weaver" in json.loads(get("/lists"))["cmdh"][0]
+            ok[0] = True
+            pg.locator("#sh .chp:has-text('Tymna') button.x").click()
+            pg.wait_for_function("!document.querySelector('#sh').textContent.includes('Tymna')")
+            assert "Tymna the Weaver" not in json.loads(get("/lists"))["cmdh"][0]
+            assert pg.input_value("#cmi0") == "Krenko, Mob Boss"
+            pg.click("#sh button:has-text('Back')")
+            pg.click("#sh button:has-text('Close')")
+            # back as before: Ann plays Atraxa, no partner
+            get("/act?p=1&ck=1&cmdr=")
+            get("/act?partner=1&on=0")
+            get("/act?p=1&ck=0&cmdr=" + q("Atraxa, Praetors' Voice"))
+            # an empty seat's Commander screen offers nothing
+            empty = [i for i, p in enumerate(json.loads(get("/state"))["players"]) if p["name"] == "P%d" % (i + 1)][0]
+            pg.wait_for_timeout(1200)
+            pg.locator("#tbl .t").nth(empty).click()
+            pg.click("#sh button:has-text('Set')")
+            pg.wait_for_selector("#cmi0")
+            pg.wait_for_timeout(400)
+            assert pg.locator("#sh .chp").count() == 0
+            pg.click("#sh button:has-text('Back')")
+            pg.click("#sh button:has-text('Close')")
+
             # Turn buttons: pass / undo / next round, then the timer, then the Turn Tracker
             rows = [[b.strip() for b in r.locator("button").all_inner_texts()] for r in pg.locator("#p-turn .row").all()]
             assert rows[0] == ["Pass turn", "Undo pass", "Next round"], rows

@@ -95,6 +95,13 @@ int main()
         if (path == "/_vcmp") { char b[8]; snprintf(b, sizeof(b), "%d", version_cmp(args[0].second.c_str(), args[1].second.c_str())); reply(200, "text/plain", b); continue; }
         if (path == "/_seed") { rnd_state = (uint32_t)atol(args[0].second.c_str()); reply(200, "text/plain", "ok"); continue; }
         if (path == "/mem") { reply(200, "application/json", "{\"free\":187392,\"block\":110580,\"min\":171008}"); continue; }
+        if (path == "/_cmdhsize") {              /* commander history's saved size */
+            static uint8_t hb[CMDH_SAVE_MAX];
+            char b[16];
+            snprintf(b, sizeof(b), "%u", (unsigned)cmdh_pack(hb, sizeof(hb)));
+            reply(200, "text/plain", b);
+            continue;
+        }
         if (path == "/_packsize") {
             static uint8_t pk[GAME_PACK_MAX];
             char b[16];
@@ -116,7 +123,10 @@ int main()
             game_select(1);
             uint32_t pn = game_pack(pk, sizeof(pk));
             game_select(0);
+            static uint8_t hb[CMDH_SAVE_MAX];
+            uint32_t hn = cmdh_pack(hb, sizeof(hb));
             game_defaults();                       /* memory gone */
+            if (hn) cmdh_load(hb, hn);
             fake_ms = 500;                         /* clock starts over */
             bool ok = game_settings_load(&s, sizeof(s)) && game_b_opts_load(&ob, sizeof(ob)) && game_load(&img, sizeof(img));
             game_select(1);

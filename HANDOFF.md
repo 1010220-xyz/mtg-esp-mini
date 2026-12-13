@@ -158,8 +158,8 @@ tag is the same number with a v (`v0.1.04`).
     Next round / Start timer, Pause, Stop / Turn Tracker.
   - Saved game: 5,644 bytes (was 4,520 at 8 seats); /state for 10 seats
     about 2.8 KB.
-  - Idea: remember a commander with each saved name (would change the
-    settings save, resetting saved names and stats once).
+  - Idea: remember a commander with each saved name (done in 0.1.13 as
+    commander history, in its own key so nothing resets).
 - 0.1.09: **released** (v0.1.09, commit 10a5602). Page and settings option only;
   saved games and settings are kept (no format change).
   - Odd player counts (3, 5, 7, 9): "Odd player sits" picks where the
@@ -320,7 +320,8 @@ tag is the same number with a v (`v0.1.04`).
     address), /game/A, /game/b, plain /, /game/B while off, turned off
     elsewhere → back to A, turning off asks. Not compiled for the board yet.
 
-- 0.1.13: not built yet (current `main`). Page only; saved data kept.
+- 0.1.13: not built yet (current `main`). Saved settings, names, stats and
+  games are kept (commander history is a new key).
   - Turning Game B on (Setup → Two games) now moves this phone to Game B
     and opens "Start Game B": Players (default 4) and Starting life, then
     "Next: seat players" starts game B with that and opens the seating
@@ -333,12 +334,54 @@ tag is the same number with a v (`v0.1.04`).
   - Tested: `test_page.py` (Cancel turns B off and A is untouched; on →
     phone on B, players picked, seating screen, A's lives and names
     unchanged; "New game — Game B" label).
+  - **Commander history** (the user's ask: "the different commanders a
+    player has used in the past stored as an option for that player").
+    The Commander screen (seat's sheet → Commander → Set/Change) shows
+    "Played before" for that player: their past commanders, newest first.
+    Tapping one puts it in the commander box; with Partner on, the next
+    tap fills the partner box (tapping into a box picks which box the
+    next tap fills). Save as before. Each has a ✕ to forget it (asks).
+    Empty seats (P1..P10) show none.
+    - Remembered when a commander is saved for a named seat, or when a
+      named player sits at a seat that already has one typed in. Kept by
+      player name, capitals don't matter (latest capitals shown); shared
+      by both games. Up to 16 players (newest first) and 4 commanders
+      each (the 5th drops the oldest); partners are kept as separate
+      names. A commander used again moves to the top.
+    - Follows Setup → Saved names: Rename moves it (a merge puts both
+      lists together, the more recent name's first, no doubles); Forget
+      this name and Clear all saved names forget it too. Reset player
+      stats leaves it.
+    - Board: `cmdh[]` in game.cpp (`cmdh_remember`, `cmdh_forget_card`,
+      `cmdh_forget`, `cmdh_clear`, `cmdh_rename`, `cmdh_pack`/`cmdh_load`),
+      about 3 KB of RAM. `/lists` has `cmdh`: [[player, newest, ...], ...].
+      `/act?chdel=<player>&card=<card>` forgets one.
+    - Saving: its own NVS key `cmdh`, so `cfg` and `game` are unchanged
+      (nothing resets). Capped at `CMDH_SAVE_MAX` 512 bytes, because the
+      20 KB storage is nearly full (game A 5,644 + a second copy while
+      saving, cfg 1,288, game B up to 1,536). If it doesn't all fit,
+      everyone's newest commander is kept first, then everyone's second,
+      and so on. Measured: 6 players x 3 commanders all fit; 8 x 3 keeps
+      3,3,3,3,2,2,2,2; 10 x 3 keeps 2 each; worst case (16 players, long
+      names) 500 bytes, everyone keeps at least 2. Until a restart the
+      full list is offered. Log line if a save fails: `[mini] commander
+      history not saved`.
+    - More room would need game A saved packed like game B (cuts its
+      saved life log to 64 entries after a power cut); not done.
+    - Tested: `test_game.py` commander_history, commander_history_follows_names,
+      commander_history_save_is_small (incl. restarts); `test_page.py`
+      Played before (shown, tap fills, partner second tap, tapped box,
+      forget asks / Cancel keeps, typed text kept, none for an empty
+      seat).
 
 ## Next steps
 
 00. Build 0.1.13: turn on Two games with a game running in A: the phone
    should move to Game B and ask for players, then seats; Game A keeps
-   its game. Then the 0.1.12 checks below.
+   its game. Commander history: set commanders for a few named players,
+   unplug and plug back in, open Commander on their seat: "Played
+   before" lists them; no `commander history not saved` or `game B not
+   saved` lines in the log, with two games on. Then the 0.1.12 checks below.
    Earlier: build 0.1.12 (two games). Check: BOOT line free memory (was it
    much lower than 0.1.11?); Setup → Two games on; phones switch Game
    A / Game B; play both; unplug the board and plug back in: both games
@@ -382,7 +425,7 @@ tag is the same number with a v (`v0.1.04`).
 
 On the PC (`test/build.sh` builds `test/mini-host` from the real game and
 API code, with address/undefined-behaviour checks):
-- `test/test_game.py`: 41 rule tests (0.1.12 added 7 two-game tests: separate games, clocks,
+- `test/test_game.py`: 44 rule tests (0.1.13 added 3 commander history tests) (0.1.12 added 7 two-game tests: separate games, clocks,
   restart with game B's packed save, off/on, shared names/stats/colours,
   a full game B still fits; 0.1.07 added rad/speed, custom
   counters, Undercity path, Undercity steal/upkeep/move; 0.1.08
@@ -444,7 +487,8 @@ mtg_esp_mini/partitions.csv     flash layout
 web/index.html, tools/make_site.py   the Pages site (installer, latest.json)
 ```
 
-Saving: NVS namespace `mtgmini`: `cfg` (settings), `game`, `wifi`
+Saving: NVS namespace `mtgmini`: `cfg` (settings), `game`, `gameb`, `optb`,
+`cmdh` (commander history, <= 512 bytes, from 0.1.13), `wifi`
 (struct `wifi_cfg_t`, size-checked: changing it resets Wi-Fi settings) and
 `apoff` (the hotspot option, kept as its own key for that reason). Saved
 about 2 s after a change; clocks and the life log carry over a restart.

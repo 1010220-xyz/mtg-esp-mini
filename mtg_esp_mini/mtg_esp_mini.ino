@@ -133,6 +133,13 @@ static void save_now(void)
     prefs.putBytes("optb", &ob, sizeof(ob));       /* game B's options, and whether it's on */
     if (!game_b_on() && prefs.isKey("gameb")) prefs.remove("gameb");   /* free the space */
   }
+  if (cmdh_dirty) {                /* commander history: its own small key */
+    static uint8_t hb[CMDH_SAVE_MAX];
+    cmdh_dirty = false;
+    uint32_t n = cmdh_pack(hb, sizeof(hb));
+    if (n == 0) { if (prefs.isKey("cmdh")) prefs.remove("cmdh"); }
+    else if (prefs.putBytes("cmdh", hb, n) != n) Serial.printf("[mini] commander history not saved (%u bytes)\n", (unsigned)n);
+  }
   if (game_dirty) {
     uint8_t mask = game_dirty_mask;
     game_dirty = false;
@@ -216,7 +223,13 @@ static void load_all(void)
   if (!b_ok) game_new(game_players(), cfg.start_life);   /* B's own setup */
   if (game_b_on()) Serial.printf("[mini] game B is on: %s, %d players\n", b_ok ? "saved game restored" : "new game", game_players());
   game_select(0);
-  game_dirty = settings_dirty = false;
+  n = prefs.getBytesLength("cmdh");
+  if (n > 0 && n <= CMDH_SAVE_MAX) {
+    static uint8_t hb[CMDH_SAVE_MAX];
+    prefs.getBytes("cmdh", hb, n);
+    cmdh_load(hb, n);
+  }
+  game_dirty = settings_dirty = cmdh_dirty = false;
   game_dirty_mask = 0;
 }
 
@@ -624,7 +637,7 @@ void loop()
   button_loop();
   led_loop();
   ota_loop();
-  if (game_dirty || settings_dirty) {
+  if (game_dirty || settings_dirty || cmdh_dirty) {
     if (dirty_since == 0) dirty_since = millis() | 1;
     else if (millis() - dirty_since >= SAVE_DELAY_MS) save_now();
   }

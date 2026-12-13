@@ -192,6 +192,13 @@ static void lists_json(std::string &j)
     }
     j += "],\"names\":[";
     for (i = 0; i < SAVED_NAMES && cfg.saved_names[i][0]; i++) { if (i) j += ','; json_str(j, cfg.saved_names[i]); }
+    j += "],\"cmdh\":[";                      /* commander history: [player, newest card, ...] */
+    for (i = 0; i < CMDH_PLAYERS && cmdh[i].name[0]; i++) {
+        if (i) j += ',';
+        j += '['; json_str(j, cmdh[i].name);
+        for (int k = 0; k < CMDH_PER && cmdh[i].card[k][0]; k++) { j += ','; json_str(j, cmdh[i].card[k]); }
+        j += ']';
+    }
     j += "],\"stats\":[";
     for (i = 0; i < cfg.stats_count; i++) {
         const user_stat_t *u = stats_sorted(i);
@@ -309,6 +316,9 @@ static int act(const api_args_t &a, std::string &body, std::string &type)
     }
     if (has(a, "renname")) {                     /* Setup: fix a saved name (stats and seats follow) */
         return text_reply(body, type, saved_name_rename(str(a, "renname").c_str(), clean_name(str(a, "to")).c_str()) ? "ok" : "no");
+    }
+    if (has(a, "chdel")) {                       /* forget one remembered commander of a player */
+        return text_reply(body, type, cmdh_forget_card(str(a, "chdel").c_str(), str(a, "card").c_str()) ? "ok" : "no");
     }
     if (has(a, "delname")) {                     /* Setup: forget one saved name */
         return text_reply(body, type, saved_name_delete(str(a, "delname").c_str()) ? "ok" : "no");

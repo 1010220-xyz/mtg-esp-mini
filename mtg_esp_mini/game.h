@@ -256,6 +256,31 @@ void saved_names_clear(void);             /* forget every saved name (seats keep
 bool saved_name_delete(const char *name); /* forget one saved name */
 bool saved_name_rename(const char *from, const char *to);  /* fix a saved name: list, stats and seats */
 
+/* Commander history: the commanders (and partners) each player has used,
+   newest first, offered as quick picks on the Commander screen. Kept by
+   player name (capitals don't matter), shared by both games, saved as its
+   own small key ("cmdh") so the settings and game saves don't change.
+   The 20 KB settings storage is nearly full (game A needs room for a
+   second copy each save), so the save is capped at CMDH_SAVE_MAX bytes:
+   when it's full, the oldest players' oldest commanders aren't saved
+   (they're still offered until the board restarts). */
+#define CMDH_PLAYERS 16           /* players remembered (most recent first) */
+#define CMDH_PER 4                /* commanders per player (newest first) */
+#define CMDH_SAVE_MAX 512
+typedef struct {
+    char name[NAME_LEN];          /* player; "" = unused */
+    char card[CMDH_PER][CMDR_LEN];  /* "" = unused */
+} cmdh_entry_t;
+extern cmdh_entry_t cmdh[CMDH_PLAYERS];
+extern volatile bool cmdh_dirty;
+void cmdh_remember(const char *player, const char *card);
+const cmdh_entry_t *cmdh_find(const char *player);    /* NULL if none */
+bool cmdh_forget_card(const char *player, const char *card);
+void cmdh_forget(const char *player);
+void cmdh_clear(void);
+uint32_t cmdh_pack(uint8_t *out, uint32_t max);       /* 0 = nothing to save */
+void cmdh_load(const uint8_t *in, uint32_t len);
+
 /* ---------- planechase ---------- */
 void planes_ensure(void);
 void planes_op(const char *op, int arg);  /* new roll walk bottom ctr ctr0 cost0 pick */

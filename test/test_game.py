@@ -833,6 +833,96 @@ def game_b_save_fits_when_full(h):
     assert len(h.j("/chart?g=1")["ev"]) <= 64      # B keeps its newest life changes over a restart
 
 
+def ch(h):
+    return {x[0]: x[1:] for x in h.j("/lists")["cmdh"]}
+
+
+@test
+def commander_history(h):
+    q = urllib.parse.quote
+    h.act("p=0&name=Ann")
+    h.act("p=0&ck=0&cmdr=" + q("Atraxa, Praetors' Voice"))
+    h.act("p=1&ck=0&cmdr=Nobody")                   # empty seat (P2): not remembered
+    assert ch(h) == {"Ann": ["Atraxa, Praetors' Voice"]}
+    h.act("partner=0&on=1")
+    h.act("p=0&ck=0&cmdr=Tymna%20the%20Weaver")
+    h.act("p=0&ck=1&cmdr=" + q("Thrasios, Triton Hero"))
+    assert ch(h)["Ann"] == ["Thrasios, Triton Hero", "Tymna the Weaver", "Atraxa, Praetors' Voice"]
+    h.act("p=0&ck=0&cmdr=atraxa,%20praetors'%20voice")   # used again (other capitals): moves to the top, once
+    assert ch(h)["Ann"] == ["atraxa, praetors' voice", "Thrasios, Triton Hero", "Tymna the Weaver"]
+    h.act("p=0&ck=0&cmdr=Edgar%20Markov")
+    h.act("p=0&ck=0&cmdr=Krenko")                    # a 5th: the oldest drops off (4 kept)
+    assert ch(h)["Ann"] == ["Krenko", "Edgar Markov", "atraxa, praetors' voice", "Thrasios, Triton Hero"]
+    h.act("p=0&ck=0&cmdr=")                          # clearing remembers nothing
+    assert len(ch(h)["Ann"]) == 4
+    # typed in before the name: theirs once they sit down; newest player first
+    h.act("p=2&ck=0&cmdr=Meren")
+    h.act("p=2&name=bob")
+    assert list(ch(h)) == ["bob", "Ann"] and ch(h)["bob"] == ["Meren"]
+    h.act("p=3&name=ANN")                            # same player, other capitals: one entry
+    h.act("p=3&ck=0&cmdr=Ur-Dragon")
+    assert list(ch(h)) == ["ANN", "bob"] and ch(h)["ANN"][0] == "Ur-Dragon"
+    # survives a restart
+    before = ch(h)
+    assert h.get("/_reboot")[1] == "ok"
+    assert ch(h) == before
+    # forget one card; forgetting the last one forgets the player
+    assert h.text("chdel=bob&card=meren") == "ok"
+    assert "bob" not in ch(h)
+    assert h.text("chdel=bob&card=Meren") == "no"
+
+
+@test
+def commander_history_follows_names(h):
+    h.act("p=0&name=Jon")
+    h.act("p=0&ck=0&cmdr=Krenko")
+    h.act("p=1&name=John")
+    h.act("p=1&ck=0&cmdr=Meren")
+    h.act("p=1&ck=0&cmdr=Krenko")
+    h.act("p=2&name=Sue")
+    h.act("p=2&ck=0&cmdr=Edgar")
+    assert h.text("renname=Jon&to=Jonny") == "ok"    # rename: history follows
+    assert ch(h)["Jonny"] == ["Krenko"] and "Jon" not in ch(h)
+    h.act("p=0&ck=0&cmdr=Atraxa")                    # Jonny now [Atraxa, Krenko]
+    assert h.text("renname=John&to=Jonny") == "ok"   # merge: Jonny (more recent) first, no doubles
+    assert ch(h)["Jonny"] == ["Atraxa", "Krenko", "Meren"] and "John" not in ch(h)
+    assert h.text("delname=Sue") == "ok"             # forgetting a name forgets their commanders
+    assert "Sue" not in ch(h)
+    h.act("namesclear=1")
+    assert ch(h) == {}
+    assert h.get("/_reboot")[1] == "ok"
+    assert ch(h) == {}
+
+
+@test
+def commander_history_save_is_small(h):
+    long = "Commander name that is quite long xxxxx"     # 39 bytes, the most
+    for i in range(20):                                  # more players than are remembered
+        h.act("p=0&name=Player%02d" % i)
+        for k in range(5):
+            h.act("p=0&ck=0&cmdr=" + urllib.parse.quote(long[:36] + "%03d" % k))
+    hist = h.j("/lists")["cmdh"]
+    assert len(hist) == 16 and hist[0][0] == "Player19"
+    size = int(h.get("/_cmdhsize")[1])
+    print("      commander history save, everything full: %d bytes (limit 512)" % size)
+    assert 0 < size <= 512
+    assert h.get("/_reboot")[1] == "ok"
+    after = h.j("/lists")["cmdh"]
+    assert len(after) >= 10                              # a few for each recent player, newest first
+    assert [e[0] for e in after] == [e[0] for e in hist][:len(after)]
+    for e0, e1 in zip(hist, after):
+        assert e1 == e0[:len(e1)] and len(e1) >= 2, e1   # each keeps its newest commanders
+    # typical names: 8 players with 4 commanders each all fit
+    h.act("namesclear=1")
+    cards = ["Atraxa, Praetors' Voice", "Krenko, Mob Boss", "Meren of Clan Nel Toth", "The Ur-Dragon",
+             "Edgar Markov", "Yuriko, the Tiger's Shadow", "Kenrith, the Returned King", "Muldrotha, the Gravetide"]
+    for i in range(8):
+        h.act("p=0&name=Friend%d" % i)
+        for k in range(4):
+            h.act("p=0&ck=0&cmdr=" + urllib.parse.quote(cards[(i + k) % 8]))
+    print("      commander history save, 8 players x 4: %s bytes" % h.get("/_cmdhsize")[1])
+
+
 def main():
     failed = 0
     for t in tests:

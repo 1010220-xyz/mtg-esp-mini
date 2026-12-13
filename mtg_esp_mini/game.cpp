@@ -196,6 +196,8 @@ static void game_reset(void)
 void game_defaults(void)
 {
     memset(&cfg, 0, sizeof(cfg));
+    memset(cmdh, 0, sizeof(cmdh));
+    cmdh_dirty = false;
     cfg.magic = SETTINGS_MAGIC;
     cfg.version = SETTINGS_VERSION;
     cfg.num_players = 4;
@@ -638,6 +640,7 @@ void set_commander(int p, int k, const char *name)
 {
     if (!valid_seat(p) || k < 0 || k > 1) return;
     snprintf(gs.cmdr[p][k], CMDR_LEN, "%s", name ? name : "");
+    cmdh_remember(gs.names[p], gs.cmdr[p][k]);   /* a named player: offered next time */
     changed();
 }
 
@@ -890,12 +893,199 @@ static int use_name(const char *name, int new_color)
     return color;
 }
 
+
+/* ---------- commander history (per player name, both games) ---------- */
+cmdh_entry_t cmdh[CMDH_PLAYERS];
+volatile bool cmdh_dirty = false;
+
+static int cmdh_index(const char *player)
+{
+    for (int i = 0; i < CMDH_PLAYERS && cmdh[i].name[0]; i++)
+        if (strcasecmp(cmdh[i].name, player) == 0) return i;
+    return -1;
+}
+
+static int cmdh_used(void)
+{
+    int n = 0;
+    while (n < CMDH_PLAYERS && cmdh[n].name[0]) n++;
+    return n;
+}
+
+/* move entry i to the front (newest player first) */
+static void cmdh_to_front(int i)
+{
+    if (i <= 0) return;
+    cmdh_entry_t t = cmdh[i];
+    memmove(&cmdh[1], &cmdh[0], (size_t)i * sizeof(cmdh_entry_t));
+    cmdh[0] = t;
+}
+
+/* put a card at the front of an entry's list (a card already there moves up) */
+static void cmdh_add_card(cmdh_entry_t *e, const char *card)
+{
+    int k, found = CMDH_PER - 1;
+    for (k = 0; k < CMDH_PER && e->card[k][0]; k++)
+        if (strcasecmp(e->card[k], card) == 0) { found = k; break; }
+    if (k < CMDH_PER && !e->card[k][0]) found = k;   /* not there: the first free slot */
+    memmove(&e->card[1], &e->card[0], (size_t)found * CMDR_LEN);
+    memset(e->card[0], 0, CMDR_LEN);
+    snprintf(e->card[0], CMDR_LEN, "%s", card);
+}
+
+void cmdh_remember(const char *player, const char *card)
+{
+    static cmdh_entry_t before[CMDH_PLAYERS];
+    int i;
+    if (player == NULL || card == NULL || !card[0] || !player[0] || is_default_name(player)) return;
+    memcpy(before, cmdh, sizeof(cmdh));
+    i = cmdh_index(player);
+    if (i < 0) {                                 /* new player: the oldest one drops off when full */
+        i = cmdh_used();
+        if (i == CMDH_PLAYERS) i = CMDH_PLAYERS - 1;
+        memset(&cmdh[i], 0, sizeof(cmdh_entry_t));
+    }
+    memset(cmdh[i].name, 0, NAME_LEN);
+    snprintf(cmdh[i].name, NAME_LEN, "%s", player);   /* the latest capitals */
+    cmdh_add_card(&cmdh[i], card);
+    cmdh_to_front(i);
+    if (memcmp(before, cmdh, sizeof(cmdh)) != 0) cmdh_dirty = true;
+}
+
+const cmdh_entry_t *cmdh_find(const char *player)
+{
+    int i = player ? cmdh_index(player) : -1;
+    return i < 0 ? NULL : &cmdh[i];
+}
+
+static void cmdh_remove(int i)
+{
+    int n = cmdh_used();
+    memmove(&cmdh[i], &cmdh[i + 1], (size_t)(n - 1 - i) * sizeof(cmdh_entry_t));
+    memset(&cmdh[n - 1], 0, sizeof(cmdh_entry_t));
+    cmdh_dirty = true;
+}
+
+bool cmdh_forget_card(const char *player, const char *card)
+{
+    int i = player ? cmdh_index(player) : -1;
+    if (i < 0 || card == NULL) return false;
+    cmdh_entry_t *e = &cmdh[i];
+    for (int k = 0; k < CMDH_PER && e->card[k][0]; k++)
+        if (strcasecmp(e->card[k], card) == 0) {
+            memmove(&e->card[k], &e->card[k + 1], (size_t)(CMDH_PER - 1 - k) * CMDR_LEN);
+            memset(e->card[CMDH_PER - 1], 0, CMDR_LEN);
+            if (!e->card[0][0]) cmdh_remove(i);   /* nothing left: forget the player */
+            cmdh_dirty = true;
+            return true;
+        }
+    return false;
+}
+
+void cmdh_forget(const char *player)
+{
+    int i = player ? cmdh_index(player) : -1;
+    if (i >= 0) cmdh_remove(i);
+}
+
+void cmdh_clear(void)
+{
+    if (cmdh[0].name[0]) cmdh_dirty = true;
+    memset(cmdh, 0, sizeof(cmdh));
+}
+
+/* A saved name was fixed: its commanders go with it. If the new name has
+   some already, the lists are put together (the more recent player's
+   commanders first). */
+static void cmdh_rename(const char *from, const char *to)
+{
+    int a = cmdh_index(from), b = cmdh_index(to);
+    if (a < 0) return;
+    if (b >= 0 && b != a) {
+        cmdh_entry_t *keep = &cmdh[a < b ? a : b], *other = &cmdh[a < b ? b : a];
+        for (int k = 0; k < CMDH_PER; k++)       /* the other's cards go after the keeper's, newest first */
+            if (other->card[k][0]) {
+                int j, n = 0;
+                for (j = 0; j < CMDH_PER && keep->card[j][0]; j++, n++)
+                    if (strcasecmp(keep->card[j], other->card[k]) == 0) break;
+                if (j < CMDH_PER && keep->card[j][0]) continue;   /* already there */
+                if (n < CMDH_PER) memcpy(keep->card[n], other->card[k], CMDR_LEN);  /* free slot at the end */
+            }
+        memset(keep->name, 0, NAME_LEN);
+        snprintf(keep->name, NAME_LEN, "%s", to);
+        cmdh_remove((int)(other - cmdh));
+    } else {
+        memset(cmdh[a].name, 0, NAME_LEN);
+        snprintf(cmdh[a].name, NAME_LEN, "%s", to);
+    }
+    cmdh_dirty = true;
+}
+
+/* Saved as: player\0 card\0 card\0 ... \0 (an empty string ends a player),
+   newest player first. If it doesn't all fit in max, everyone's newest
+   commander comes first, then everyone's second, and so on (so a full
+   save keeps a few for each recent player, not all four for a few). */
+uint32_t cmdh_pack(uint8_t *out, uint32_t max)
+{
+    uint8_t cnt[CMDH_PLAYERS] = {0};
+    uint32_t size = 0, n = 0;
+    int i, k;
+    for (k = 0; k < CMDH_PER; k++)
+        for (i = 0; i < CMDH_PLAYERS && cmdh[i].name[0]; i++) {
+            if (cnt[i] != k || !cmdh[i].card[k][0]) continue;
+            uint32_t cost = (uint32_t)strlen(cmdh[i].card[k]) + 1;
+            if (k == 0) cost += (uint32_t)strlen(cmdh[i].name) + 2;   /* the name and the end mark */
+            if (size + cost > max) continue;
+            size += cost;
+            cnt[i]++;
+        }
+    for (i = 0; i < CMDH_PLAYERS && cmdh[i].name[0]; i++) {
+        if (!cnt[i]) continue;
+        uint32_t l = (uint32_t)strlen(cmdh[i].name) + 1;
+        memcpy(out + n, cmdh[i].name, l); n += l;
+        for (k = 0; k < cnt[i]; k++) {
+            l = (uint32_t)strlen(cmdh[i].card[k]) + 1;
+            memcpy(out + n, cmdh[i].card[k], l); n += l;
+        }
+        out[n++] = 0;
+    }
+    return n;
+}
+
+void cmdh_load(const uint8_t *in, uint32_t len)
+{
+    uint32_t n = 0;
+    int i = 0;
+    memset(cmdh, 0, sizeof(cmdh));
+    while (n < len && i < CMDH_PLAYERS) {
+        const char *s = (const char *)in + n;
+        size_t l = strnlen(s, len - n);
+        if (l == 0 || l >= NAME_LEN || n + l >= len) break;      /* bad or cut short: keep what came before */
+        memcpy(cmdh[i].name, s, l);
+        n += (uint32_t)l + 1;
+        int k = 0;
+        bool ok = false;
+        while (n < len) {
+            s = (const char *)in + n;
+            l = strnlen(s, len - n);
+            if (n + l >= len) break;
+            n += (uint32_t)l + 1;
+            if (l == 0) { ok = true; break; }               /* end of this player */
+            if (l < CMDR_LEN && k < CMDH_PER) memcpy(cmdh[i].card[k++], s, l);
+        }
+        if (!ok || k == 0) { memset(&cmdh[i], 0, sizeof(cmdh_entry_t)); break; }
+        i++;
+    }
+    cmdh_dirty = false;
+}
+
 /* Setup: forget saved names. Seats keep the names they have now; a name
    goes back on the list the next time someone sits down with it. */
 void saved_names_clear(void)
 {
     memset(cfg.saved_names, 0, sizeof(cfg.saved_names));
     for (int i = 0; i < SAVED_NAMES; i++) cfg.saved_name_colors[i] = -1;
+    cmdh_clear();                        /* their commanders too */
     settings_changed();
 }
 
@@ -908,6 +1098,7 @@ bool saved_name_delete(const char *name)
             memmove(&cfg.saved_name_colors[i], &cfg.saved_name_colors[i + 1], (size_t)(count - 1 - i));
             memset(cfg.saved_names[count - 1], 0, NAME_LEN);
             cfg.saved_name_colors[count - 1] = -1;
+            cmdh_forget(name);           /* and their commanders */
             settings_changed();
             return true;
         }
@@ -957,6 +1148,7 @@ bool saved_name_rename(const char *from, const char *to)
         memset(a->name, 0, NAME_LEN);
         snprintf(a->name, NAME_LEN, "%s", nm);
     }
+    cmdh_rename(from, nm);
     for (int g = 0; g < GAMES; g++) {    /* seats in both games */
         game_t *G = &games[g];
         for (int p = 0; p < MAX_PLAYERS; p++) {
@@ -991,6 +1183,9 @@ void rename_seat(int p, const char *name)
         memset(gs.cmdr[p], 0, sizeof(gs.cmdr[p]));
     memcpy(gs.names[p], nm, NAME_LEN);
     if (!is_default_name(nm)) {
+        /* a commander typed in before the name: theirs now */
+        cmdh_remember(nm, gs.cmdr[p][0]);
+        if (gs.partner[p]) cmdh_remember(nm, gs.cmdr[p][1]);
         int saved = use_name(nm, current_palette_color(p));
         if (saved >= 0 && saved < palette_count()) {
             gs.color_override[p] = 1;
