@@ -160,6 +160,49 @@ def results_and_stats(h):
 
 
 @test
+def stats_reset(h):
+    h.act("p=0&name=Alice")
+    h.act("p=1&name=Bob")
+    h.act("p=0&result=3")
+    assert len(h.j("/lists")["stats"]) == 4         # Alice, Bob, P3, P4
+    assert h.text("statsreset=1") == "ok"
+    assert h.j("/lists")["stats"] == []
+    assert h.get("/_reboot")[1] == "ok"     # stays reset after a restart
+    assert h.j("/lists")["stats"] == []
+    h.act("p=0&result=0")               # clearing an old result takes nothing off
+    assert h.j("/lists")["stats"] == []
+    h.act("p=1&result=3")               # new results count as usual
+    stats = {s[0]: s[1:] for s in h.j("/lists")["stats"]}
+    assert stats["Bob"] == [1, 0, 0] and stats["Alice"] == [0, 1, 0], stats
+    s = h.state()
+    assert s["players"][0]["name"] == "Alice" and s["players"][1]["r"] == 3
+
+
+@test
+def saved_names_forget(h):
+    for i, n in enumerate(["Ann", "Ben", "Cat"]):
+        h.act("p=%d&name=%s" % (i, n))
+    h.act("p=0&color=4")                # Ann's colour is remembered on her name
+    assert h.j("/lists")["names"] == ["Cat", "Ben", "Ann"]
+    assert h.text("delname=Ben") == "ok"
+    assert h.j("/lists")["names"] == ["Cat", "Ann"]
+    assert h.text("delname=Nobody") == "no"
+    h.act("p=3&name=Ann")               # Ann's colour stayed with her name after the delete
+    assert h.state()["players"][3]["ci"] == 4
+    assert h.text("namesclear=1") == "ok"
+    assert h.j("/lists")["names"] == []
+    assert h.get("/_reboot")[1] == "ok"
+    assert h.j("/lists")["names"] == []
+    assert [p["name"] for p in h.state()["players"]][:3] == ["Ann", "Ben", "Cat"]   # seats keep theirs
+    h.act("p=1&name=" + urllib.parse.quote("Dee Dee"))
+    assert h.j("/lists")["names"] == ["Dee Dee"]
+    h.act("p=2&name=Ann")               # cleared: no colour comes back with the name
+    assert h.state()["players"][2]["ci"] != 4
+    assert h.j("/lists")["names"] == ["Ann", "Dee Dee"]   # sitting down saves the name again
+    assert h.text("delname=" + urllib.parse.quote("Dee Dee")) == "ok" and h.j("/lists")["names"] == ["Ann"]
+
+
+@test
 def team_win(h):
     h.act("p=0&team=1")
     h.act("p=1&team=1")

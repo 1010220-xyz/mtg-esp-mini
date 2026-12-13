@@ -195,8 +195,21 @@ tag is the same number with a v (`v0.1.04`).
     http://magic-2.local` (checked every 2 s while on home Wi-Fi).
   - Not compiled yet: first build confirms `mdns_hostname_get` links
     with core 3.3.13.
-- 0.1.11: not built yet (current `main`). Page only; saved games and
-  settings are kept (nothing new saved on the board).
+- 0.1.11: not built yet (current `main`). Page and board code; saved games
+  and settings are kept (no format change).
+  - Setup → Player stats: "Reset player stats" (asks first; only shown
+    when there are stats). Zeroes `cfg.stats` / `stats_count`. Results
+    already marked in the current game stop counting (clearing them later
+    takes nothing off, `stat_adjust` skips missing names); new results
+    count. `stats_reset()`, `/act?statsreset=1`.
+  - Setup → Saved names (new section): each saved name as a "Name ✕"
+    button (asks, then forgets that one, with its remembered colour) and
+    "Clear all saved names" (asks). Seats keep their names; a name is
+    saved again when someone sits down with it. `saved_name_delete()`,
+    `saved_names_clear()`, `/act?delname=NAME`, `/act?namesclear=1`.
+  - Tested: `test_game.py` `stats_reset`, `saved_names_forget` (incl.
+    after a restart); `test_page.py` Setup buttons (Cancel keeps, OK
+    resets, forget one, clear all, seats keep names).
   - Table view per phone: each phone can show the Table tab from its
     player's side. Picking "This is me" (Me tab or a seat's sheet) asks
     "My side" or "Standard", except for an end seat (full-height seat at
@@ -279,7 +292,8 @@ API code, with address/undefined-behaviour checks):
   choice for 3/5/7/9 (no overlaps, fills the table, clockwise), Left end
   and Top side on the Table with the turn strip beside the end seat;
   results ask first (Cancel keeps it, OK sets it, same result asks nothing); table view per
-  phone (My side / Standard question, Rotate table, taps on a turned table); every update
+  phone (My side / Standard question, Rotate table, taps on a turned table);
+  Setup reset player stats and saved names (forget one, clear all); every update
   path with GitHub and the board faked (board pull, too big, low memory,
   phone download, no release yet, file picker). Fake board answers via
   `test/serve.py` `/_otacheck?<json>`.

@@ -575,6 +575,16 @@ static void stat_adjust(const char *name, int result, int delta)
     settings_changed();
 }
 
+/* Setup: reset every player's stats. Results already marked in this game
+   stop counting too (clearing or changing them afterwards takes nothing
+   off); results marked from now on count as usual. */
+void stats_reset(void)
+{
+    memset(cfg.stats, 0, sizeof(cfg.stats));
+    cfg.stats_count = 0;
+    settings_changed();
+}
+
 static bool teammates(int a, int b) { return a != b && gs.team[a] != 0 && gs.team[a] == gs.team[b]; }
 
 static void seat_result(int seat, int result, bool automatic)
@@ -681,6 +691,30 @@ static int use_name(const char *name, int new_color)
     if (color < 0 && new_color >= 0) { cfg.saved_name_colors[0] = (int8_t)new_color; color = new_color; }
     settings_changed();
     return color;
+}
+
+/* Setup: forget saved names. Seats keep the names they have now; a name
+   goes back on the list the next time someone sits down with it. */
+void saved_names_clear(void)
+{
+    memset(cfg.saved_names, 0, sizeof(cfg.saved_names));
+    for (int i = 0; i < SAVED_NAMES; i++) cfg.saved_name_colors[i] = -1;
+    settings_changed();
+}
+
+bool saved_name_delete(const char *name)
+{
+    int i, count = saved_count();
+    for (i = 0; i < count; i++)
+        if (strcmp(cfg.saved_names[i], name) == 0) {
+            memmove(&cfg.saved_names[i], &cfg.saved_names[i + 1], (size_t)(count - 1 - i) * NAME_LEN);
+            memmove(&cfg.saved_name_colors[i], &cfg.saved_name_colors[i + 1], (size_t)(count - 1 - i));
+            memset(cfg.saved_names[count - 1], 0, NAME_LEN);
+            cfg.saved_name_colors[count - 1] = -1;
+            settings_changed();
+            return true;
+        }
+    return false;
 }
 
 static void name_remember_color(const char *name, int color)

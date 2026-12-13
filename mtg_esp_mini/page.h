@@ -340,8 +340,17 @@ function drawSetup(){if(!draft)draft={np:S.np,track:S.track,life:S.life0};const 
  ${dispHTML()}<div class="sec"><h3>Player stats</h3>`;
  if(LI&&LI.stats.length)h+='<table><tr><th>Name</th><th>Won</th><th>Out</th><th>Scooped</th></tr>'+LI.stats.map(s=>`<tr><td>${esc(s[0])}</td><td>${s[1]}</td><td>${s[2]}</td><td>${s[3]}</td></tr>`).join('')+'</table>';
  else h+='<p class="hint" style="text-align:left">No results saved yet. Mark a winner under Game → Results.</p>';
- h+='<div class="row"><button onclick="lists().then(drawSetup)">Refresh</button></div></div>';
+ h+='<div class="row"><button onclick="lists().then(drawSetup)">Refresh</button>'+(LI&&LI.stats.length?'<button class="warn" onclick="statsReset()">Reset player stats</button>':'')+'</div></div>';
+ const nm=(LI&&LI.names)||[];
+ h+='<div class="sec"><h3>Saved names</h3>'+(nm.length?'<div class="row">'+nm.map((x,k)=>`<button onclick="delName(${k})">${esc(x)} ✕</button>`).join('')+
+  '</div><p class="hint" style="text-align:left;margin:2px 0">Tap a name to forget it. Seated players keep their names.</p><div class="row"><button class="warn" onclick="namesClear()">Clear all saved names</button></div>'
+  :'<p class="hint" style="text-align:left">No saved names. Names are saved when someone sits down or is renamed.</p>')+'</div>';
  $('p-setup').innerHTML=h;}
+/* Setup: reset stats, forget saved names (asks first) */
+function setupDo(q){return fetch('/act?'+q).then(()=>lists()).then(()=>{if(tab=='setup')drawSetup();});}
+function statsReset(){if(confirm('Reset player stats? Every player\'s wins, outs and scoops go back to 0. This can\'t be undone.'))setupDo('statsreset=1');}
+function namesClear(){if(confirm('Forget all saved names? Players at the table keep their names.'))setupDo('namesclear=1');}
+function delName(k){const n=LI&&LI.names[k];if(n!=null&&confirm('Forget the saved name "'+n+'"?'))setupDo('delname='+encodeURIComponent(n));}
 /* Setup > Device: Wi-Fi and firmware */
 function dset(){return fetch('/settings').then(r=>r.json()).then(j=>{DS=j;if(tab=='setup'&&S)drawSetup();});}
 function dispHTML(){if(!DS)return '<div class="sec"><h3>Device</h3><p class="hint">Loading…</p></div>';

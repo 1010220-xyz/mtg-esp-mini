@@ -291,6 +291,17 @@ static int act(const api_args_t &a, std::string &body, std::string &type)
         int c = num(a, "delcolor");
         return text_reply(body, type, palette_is_created(c) && delete_color(c) ? "ok" : "no");
     }
+    if (has(a, "statsreset")) {                  /* Setup: reset player stats */
+        stats_reset();
+        return text_reply(body, type, "ok");
+    }
+    if (has(a, "namesclear")) {                  /* Setup: forget every saved name */
+        saved_names_clear();
+        return text_reply(body, type, "ok");
+    }
+    if (has(a, "delname")) {                     /* Setup: forget one saved name */
+        return text_reply(body, type, saved_name_delete(str(a, "delname").c_str()) ? "ok" : "no");
+    }
     if (has(a, "plane")) {
         planes_op(str(a, "plane").c_str(), num(a, "c", -1));
     } else if (has(a, "power")) {

@@ -563,6 +563,36 @@ def main():
             assert pg.locator("#tbl .t").count() == 6
             shot("8-six")
 
+            # Setup: reset player stats, forget saved names (each asks first)
+            get("/act?p=0&result=3")
+            tab("setup")
+            pg.evaluate("lists().then(drawSetup)")
+            pg.wait_for_selector("#p-setup button:has-text('Reset player stats')")
+            names0 = json.loads(get("/lists"))["names"]
+            assert len(names0) >= 2 and pg.locator("#p-setup button:has-text('✕')").count() == len(names0)
+            shot("7c-setup-reset")
+            ok[0] = False                                   # Cancel: nothing changes
+            pg.click("#p-setup button:has-text('Reset player stats')")
+            pg.wait_for_timeout(300)
+            assert json.loads(get("/lists"))["stats"] != []
+            ok[0] = True
+            n = len(asked)
+            pg.click("#p-setup button:has-text('Reset player stats')")
+            pg.wait_for_selector("#p-setup:has-text('No results saved yet')")
+            assert json.loads(get("/lists"))["stats"] == [] and "Reset player stats" in asked[n]
+            assert not pg.is_visible("#p-setup button:has-text('Reset player stats')")
+            pg.click("#p-setup button:has-text('%s ✕')" % names0[0])     # forget one
+            pg.wait_for_timeout(400)
+            assert json.loads(get("/lists"))["names"] == names0[1:] and names0[0] in asked[-1]
+            assert pg.locator("#p-setup button:has-text('✕')").count() == len(names0) - 1
+            seated = [p["name"] for p in json.loads(get("/state"))["players"]]
+            pg.click("#p-setup button:has-text('Clear all saved names')")
+            pg.wait_for_selector("#p-setup:has-text('No saved names')")
+            assert json.loads(get("/lists"))["names"] == []
+            assert [p["name"] for p in json.loads(get("/state"))["players"]] == seated   # seats keep theirs
+            shot("7d-setup-cleared")
+            tab("table")
+
             # Firmware update, the device offline: this phone fetches it
             tab("setup")
             def fake_github(route):

@@ -216,6 +216,9 @@ bool delete_color(int i);
 
 /* ---------- stats ---------- */
 const user_stat_t *stats_sorted(int i);
+void stats_reset(void);                   /* every player's stats back to nothing */
+void saved_names_clear(void);             /* forget every saved name (seats keep theirs) */
+bool saved_name_delete(const char *name); /* forget one saved name */
 
 /* ---------- planechase ---------- */
 void planes_ensure(void);
