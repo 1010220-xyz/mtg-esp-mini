@@ -380,6 +380,13 @@ static void handle_any(void)
     return;
   }
   if (uri == "/wifi") { handle_wifi(); return; }
+  if (uri == "/mem") {             /* Setup > Device > Check free memory */
+    String j = String("{\"free\":") + ESP.getFreeHeap() + ",\"block\":" + ESP.getMaxAllocHeap() +
+               ",\"min\":" + ESP.getMinFreeHeap() + "}";
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(200, "application/json", j);
+    return;
+  }
 
   api_args_t args;
   std::string body, type;

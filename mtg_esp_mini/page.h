@@ -390,6 +390,15 @@ function snRename(k){const n=LI&&LI.names[k],v=$('sni').value.trim();if(n==null|
 function ghLinks(){const e=$('ghl'),r=DS&&DS.releases;if(!e||!r)return;const all=r.replace(/\/latest$/,''),repo=all.replace(/\/releases$/,'');
  e.innerHTML=`<p class="hint" style="text-align:left;margin:6px 0 2px"><a href="${esc(repo)}" target="_blank" style="color:#80cbc4">MTG-ESP Mini on GitHub</a> · <a href="${esc(all)}" target="_blank" style="color:#80cbc4">Downloads (all versions)</a><br>These need internet: they won't open while this phone is on the board's own hotspot.</p>`;}
 function dset(){return fetch('/settings').then(r=>r.json()).then(j=>{DS=j;ghLinks();if(tab=='setup'&&S)drawSetup();});}
+/* Setup > Device > Check free memory. Updates from GitHub need 64 KB free and
+   36 KB in one piece (OTA_MIN_FREE / OTA_MIN_BLOCK in ota.cpp); below that
+   the phone does the download. */
+let MEM=null;
+function memCheck(){MEM={wait:1};drawSetup();fetch('/mem',{cache:'no-store'}).then(r=>r.json()).then(j=>{MEM=j;}).catch(()=>{MEM={err:1};}).then(()=>{if(tab=='setup')drawSetup();});}
+function memHTML(){const kb=b=>Math.round(b/1024)+' KB';
+ if(!MEM)return '';if(MEM.wait)return 'Checking…';if(MEM.err)return "Couldn't reach the board";
+ const ok=MEM.free>=64*1024&&MEM.block>=36*1024;
+ return `<b>${kb(MEM.free)} free</b><br><span style="font-size:13px;opacity:.8">largest piece ${kb(MEM.block)} · lowest since start ${kb(MEM.min)}<br>${ok?'Enough for updates straight from GitHub':'Low: updates will go through the phone'}</span>`;}
 function dispHTML(){if(!DS)return '<div class="sec"><h3>Device</h3><p class="hint">Loading…</p></div>';
  const ln=(k,v)=>`<div class="row"><span class="lbl">${k}</span><span>${v}</span></div>`;
  const hs=esc(DS.hotspot)+(DS.apoff?(DS.apon===false?' · off while on home Wi-Fi':' · on (goes off on home Wi-Fi)'):'');
@@ -397,6 +406,8 @@ function dispHTML(){if(!DS)return '<div class="sec"><h3>Device</h3><p class="hin
  return `<div class="sec"><h3>Device</h3>${ln('Hotspot',hs)}
  ${ln('Home Wi-Fi',DS.home?esc(DS.home)+' · '+(DS.ip?esc(DS.ip):'connecting…'):'not set up')}
  ${DS.ip?ln('Address','http://'+esc(DS.mdns)+'.local'):''}${ln('Firmware',esc(DS.ver))}${tc}
+ <div class="row"><span class="lbl">Free memory</span><span id="memv" style="text-align:right">${memHTML()}</span></div>
+ <div class="row"><button onclick="memCheck()">Check free memory</button></div>
  <div class="row" style="margin-top:10px"><button onclick="location.href='/wifi'">Wi-Fi settings</button>
  <button onclick="if(confirm('Restart the device? The game is saved first.'))act('power=2')">Restart</button></div></div>`;}
 

@@ -89,9 +89,18 @@ def main():
 
             # Table: left of seat 1's number = -1 (twice), right = +1, the number = the sheet
             assert pg.locator("#tbl .t").count() == 4
+            def bbox(loc):
+                # the table redraws every second; on a slow machine a box can come back empty mid-redraw
+                for _ in range(20):
+                    b_ = loc.bounding_box()
+                    if b_ is not None:
+                        return b_
+                    pg.wait_for_timeout(100)
+                raise AssertionError("no box for %s" % loc)
+
             def side(k, where):
-                tb = pg.locator("#tbl .t").nth(k).bounding_box()
-                lb = pg.locator("#tbl .t").nth(k).locator(".l").bounding_box()
+                tb = bbox(pg.locator("#tbl .t").nth(k))
+                lb = bbox(pg.locator("#tbl .t").nth(k).locator(".l"))
                 x = {"left": (tb["x"] + lb["x"]) / 2, "right": (lb["x"] + lb["width"] + tb["x"] + tb["width"]) / 2,
                      "mid": lb["x"] + lb["width"] / 2}[where]
                 pg.mouse.click(x, tb["y"] + tb["height"] - 8)       # low on the tile, under the number
@@ -264,7 +273,7 @@ def main():
             assert not pg.locator("#sheet").is_visible()
             assert pg.evaluate("rot") == "me" and pg.evaluate("localStorage.getItem('knobbyRot')") == "me"
             tab("table")
-            def box(k): return pg.locator("#tbl .t").nth(k).bounding_box()
+            def box(k): return bbox(pg.locator("#tbl .t").nth(k))
             # 4 seats turned round: seat 1 (mine) bottom right, seat 3 top left, still clockwise
             assert box(0)["y"] > box(2)["y"] and box(0)["x"] > box(2)["x"] and box(1)["y"] > box(3)["y"], (box(0), box(2))
             assert "Your side" in pg.inner_text("#rotb")
@@ -697,6 +706,15 @@ def main():
             pg.set_input_files("#ota input[type=file]", fw)
             pg.wait_for_selector("#ota:has-text('now running version 0.2.0')", timeout=15000)
             os.remove(fw)                      # (only now: the browser reads it while sending)
+
+            # Setup > Device: Check free memory shows the board's numbers and stays shown
+            tab("setup")
+            pg.click("#p-setup button:has-text('Check free memory')")
+            pg.wait_for_selector("#memv:has-text('183 KB free')")
+            assert "largest piece 108 KB" in pg.inner_text("#memv") and "Enough for updates" in pg.inner_text("#memv")
+            pg.wait_for_timeout(5500)                      # the Device section redraws every 5 s
+            assert "183 KB free" in pg.inner_text("#memv")
+            shot("13-free-memory")
 
             # Two games: off by default, no switch at the top
             def jst(g=0):

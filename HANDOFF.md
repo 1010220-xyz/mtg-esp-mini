@@ -281,6 +281,16 @@ tag is the same number with a v (`v0.1.04`).
   - Memory: about 13 KB more RAM (second game, shared pack work space).
     Check the BOOT line's free memory after the first build; updates
     want 64 KB free.
+  - Setup → Device: "Check free memory" button. Shows free memory, the
+    largest piece, the lowest since start, and whether that's enough for
+    updates straight from GitHub (64 KB free and 36 KB in one piece, the
+    `OTA_MIN_*` numbers in ota.cpp; else "updates will go through the
+    phone"). Board: `/mem` in `handle_any` (.ino) answers
+    `{"free","block","min"}` from `ESP.getFreeHeap()`,
+    `getMaxAllocHeap()`, `getMinFreeHeap()`; the test host answers fixed
+    numbers. Page: `memCheck`, `memHTML` (kept through the 5 s redraws).
+    Test: `test_page.py` (`bbox()` now waits for a seat's box: on a busy
+    PC it sometimes came back empty mid-redraw).
   - BOOT short press also logs `game B is on: N players`; start-up logs
     `game B is on: saved game restored` (or `new game`).
   - Hotspot now takes 10 phones (`AP_MAX_PHONES` 10, was 8; the

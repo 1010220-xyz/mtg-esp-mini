@@ -8,6 +8,7 @@
      /_setver?v=X    the firmware version the page sees
      /_sethome?ip=X&ssid=Y   pretend the board is on home Wi-Fi (no ip: not)
      /_vcmp?a=X&b=Y  version_cmp(X, Y)
+     /mem            free memory (fixed made-up numbers)
      /_packsize      game B's packed save size in bytes (0 = didn't fit)
      /              the phone page */
 #include "../mtg_esp_mini/game.h"
@@ -93,6 +94,7 @@ int main()
         if (path == "/_setver") { fw_version = args[0].second; reply(200, "text/plain", "ok"); continue; }
         if (path == "/_vcmp") { char b[8]; snprintf(b, sizeof(b), "%d", version_cmp(args[0].second.c_str(), args[1].second.c_str())); reply(200, "text/plain", b); continue; }
         if (path == "/_seed") { rnd_state = (uint32_t)atol(args[0].second.c_str()); reply(200, "text/plain", "ok"); continue; }
+        if (path == "/mem") { reply(200, "application/json", "{\"free\":187392,\"block\":110580,\"min\":171008}"); continue; }
         if (path == "/_packsize") {
             static uint8_t pk[GAME_PACK_MAX];
             char b[16];
