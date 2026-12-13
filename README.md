@@ -38,13 +38,36 @@ board.
 3. The table page usually opens by itself. If it doesn't, open
    **http://192.168.4.1**.
 
-Up to 10 phones can be on the hotspot at once. With two games running
-(Setup → Two games) and more than 10 players in all, connect the board to
-your home Wi-Fi (below) and have everyone use that network; the page warns
-about this on Setup → New game. Each game has its own address:
-**/game/A** and **/game/B** (for example http://magic.local/game/B). Each player can pick their
+Up to 10 phones can be on the hotspot at once. Each player can pick their
 seat on the **Me** tab. The game is saved within 2 seconds of every
 change and comes back after a power cut.
+
+### Two games on one board
+
+When the group splits into two tables, one board can run both games.
+
+1. Go to **Setup → Two games** and turn on **Second game (Game B)**.
+2. Your phone moves to Game B and asks how many players and the starting
+   life. Tap **Next: seat players** to seat them. The game already running
+   stays in Game A, untouched. (Cancel turns Game B off again.)
+3. Each phone picks **Game A** or **Game B** with the switch at the top of
+   the page. Each game also has its own address: **/game/A** and
+   **/game/B** (for example http://magic.local/game/B). The plain address
+   opens the game that phone used last.
+
+Each game has its own setup, options, timer and undo. Saved names, player
+stats and colours are shared, so a win at either table counts. While two
+games are on, Setup's **New game** section says which game it restarts.
+Turning Game B off (it asks first) ends it, and phones on B go back to A.
+
+The hotspot takes 10 phones in all. With more than 10 players across
+both games, connect the board to the house Wi-Fi (below) and have
+everyone use that network; Setup warns about this. On house Wi-Fi the
+board has no phone limit.
+
+After a power cut both games come back. Game B's undo and life chart keep
+its last 64 changes (the board's storage is small); Game A keeps all of
+them.
 
 ### Home Wi-Fi (optional)
 
@@ -115,7 +138,9 @@ effect, because the board may be running from its second slot.
 ## Differences from MTG-ESP
 
 - No display, so no display settings. Setup shows **Device** instead
-  (hotspot, home Wi-Fi, firmware, restart).
+  (hotspot, home Wi-Fi, firmware, temperature, **Check free memory**,
+  restart).
+- Two games on one board (Game A / Game B).
 - No Table Sync with other boards, because the phones are the controllers.
 - Interplanar Tunnel: you choose the next plane on the phone.
 - The hotspot is on by default, including while connected to home Wi-Fi
@@ -125,7 +150,7 @@ effect, because the board may be running from its second slot.
 
 ```
 mtg_esp_mini/mtg_esp_mini.ino   board code: Wi-Fi, web server, saving, LED, button
-mtg_esp_mini/game.cpp/.h        the game rules (no Arduino code)
+mtg_esp_mini/game.cpp/.h        the game rules, both games, game B's packed save (no Arduino code)
 mtg_esp_mini/api.cpp/.h         the phone page's requests (no Arduino code)
 mtg_esp_mini/page.h             the phone page
 mtg_esp_mini/ota.cpp/.h         updates over Wi-Fi

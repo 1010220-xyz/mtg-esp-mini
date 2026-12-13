@@ -382,7 +382,9 @@ tag is the same number with a v (`v0.1.04`).
 
 On the PC (`test/build.sh` builds `test/mini-host` from the real game and
 API code, with address/undefined-behaviour checks):
-- `test/test_game.py`: 29 rule tests (0.1.07 added rad/speed, custom
+- `test/test_game.py`: 41 rule tests (0.1.12 added 7 two-game tests: separate games, clocks,
+  restart with game B's packed save, off/on, shared names/stats/colours,
+  a full game B still fits; 0.1.07 added rad/speed, custom
   counters, Undercity path, Undercity steal/upkeep/move; 0.1.08
   commander names and commander names with Randomize seats; ten_players;
   odd_seat_option). Life, group changes and teams,
@@ -421,6 +423,13 @@ Not checked yet: whether the sign-in page opens by itself, 4 to 8 phones
 at once, unplugging right after a change (the game saves 2 s after it).
 
 ## How it works
+
+Two games (from 0.1.12): `games[2]` in game.cpp, `gs` = the selected one;
+each request picks its game with `g=1` (page adds it), A is selected
+otherwise; per-game options swap in and out of `cfg`; B's options in key
+`optb`, B's game packed in key `gameb` (<= 1,536 bytes; the 20 KB nvs
+partition can't fit a second full game). Turning B on goes through the
+"Start Game B" sheet (0.1.13). Details under versions 0.1.12 and 0.1.13.
 
 Files:
 ```
