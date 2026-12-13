@@ -38,9 +38,11 @@ board.
 3. The table page usually opens by itself. If it doesn't, open
    **http://192.168.4.1**.
 
-Up to 8 phones can be on the hotspot at once. For 9 or 10 players, connect
-the board to your home Wi-Fi (below) and have everyone use that network;
-the page warns about this when you pick 9 or 10 players. Each player can pick their
+Up to 10 phones can be on the hotspot at once. With two games running
+(Setup → Two games) and more than 10 players in all, connect the board to
+your home Wi-Fi (below) and have everyone use that network; the page warns
+about this on Setup → New game. Each game has its own address:
+**/game/A** and **/game/B** (for example http://magic.local/game/B). Each player can pick their
 seat on the **Me** tab. The game is saved within 2 seconds of every
 change and comes back after a power cut.
 

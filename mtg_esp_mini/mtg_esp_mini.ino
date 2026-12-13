@@ -19,7 +19,7 @@
 
 /* phones the hotspot takes at once; 9-10 players need the board on home Wi-Fi
    (the phone page warns about this) */
-#define AP_MAX_PHONES 8
+#define AP_MAX_PHONES 10      /* the ESP32-C3 hotspot's maximum (ESP-IDF) */
 #include "page.h"
 #include "version.h"
 #include "ota.h"
@@ -373,7 +373,8 @@ static void handle_wifi(void)
 static void handle_any(void)
 {
   String uri = server.uri();
-  if (uri == "/" || uri == "/index.html") {
+  if (uri == "/" || uri == "/index.html" || uri.equalsIgnoreCase("/game/A") || uri.equalsIgnoreCase("/game/B")) {
+    /* the same page; /game/A and /game/B pick the game (the page reads its address) */
     server.sendHeader("Cache-Control", "no-store");
     server.send_P(200, "text/html; charset=utf-8", PAGE);
     return;

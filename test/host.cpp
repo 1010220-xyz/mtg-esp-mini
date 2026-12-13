@@ -83,7 +83,7 @@ int main()
         std::string path = line.substr(0, qm), q = qm == std::string::npos ? "" : line.substr(qm + 1);
         api_args_t args = parse_query(q);
         std::string body, type;
-        if (path == "/" ) { reply(200, "text/html", PAGE); continue; }
+        if (path == "/" || path == "/game/A" || path == "/game/B" || path == "/game/a" || path == "/game/b") { reply(200, "text/html", PAGE); continue; }
         if (path == "/_tick") { fake_ms += (uint32_t)atol(args.empty() ? "0" : args[0].second.c_str()); reply(200, "text/plain", "ok"); continue; }
         if (path == "/_sethome") {   /* /_sethome?ip=X&ssid=Y: pretend to be on home Wi-Fi (empty ip: not) */
             home_ip = args.size() > 0 ? args[0].second : "";

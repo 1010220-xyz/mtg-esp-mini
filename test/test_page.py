@@ -198,7 +198,7 @@ def main():
             assert rows[1][0] == "Start timer" and rows[1][1] in ("Pause", "Resume") and rows[1][2] == "Stop", rows
             assert rows[2][0].startswith("Turn Tracker"), rows
 
-            # 9-10 players: the hotspot takes 8 phones, so Setup warns (only there)
+            # 10 players: the hotspot takes 10 phones, so no warning (two games: see the end)
             tab("setup")
             pg.wait_for_selector("#p-setup:has-text('New game')")
             assert pg.locator("#p-setup .hwarn").count() == 0
@@ -206,7 +206,7 @@ def main():
             for _ in range(10):
                 plus.click()
             assert pg.inner_text("#p-setup .row:has(span.lbl:text-is('Players')) .num") == "10"
-            assert "8 phones at most" in pg.inner_text("#p-setup .hwarn")
+            assert pg.locator("#p-setup .hwarn").count() == 0
             pg.click("#p-setup button:has-text('Start new game')")
             pg.wait_for_selector("#sh button:has-text('Done')")     # the seating screen opens
             assert pg.locator("#sh :text-is('Empty')").count() == 9      # Ann is seated; P10 counts as empty
@@ -218,8 +218,8 @@ def main():
             shot("3f-ten-players")
             get("/_sethome?ip=192.168.1.50&ssid=Smart")     # on home Wi-Fi: Setup gives the address
             tab("setup")
-            pg.wait_for_selector("#p-setup .hwarn:has-text('192.168.1.50')", timeout=8000)
-            shot("3g-ten-setup-home")
+            pg.wait_for_timeout(500)
+            assert pg.locator("#p-setup .hwarn").count() == 0
             get("/_sethome")
             get("/act?newgame=1&np=4")
             tab("table")
@@ -733,14 +733,41 @@ def main():
             assert pg.evaluate("me") == 1
             # hotspot warning counts the players of both games
             tab("setup")
-            pg.evaluate("draft.np=%d;drawSetup()" % (9 - len(jst()["players"])))
-            assert "both games" in pg.inner_text("#p-setup")
-            pg.evaluate("draft=null;drawSetup()")
+            na = len(jst()["players"])
+            pg.evaluate("draft.np=%d;drawSetup()" % (10 - na))      # 10 in all: fits, no warning
+            assert pg.locator("#p-setup .hwarn").count() == 0
+            pg.evaluate("draft.np=%d;drawSetup()" % (11 - na))      # 11 in all: warns
+            w = pg.inner_text("#p-setup .hwarn")
+            assert "11 players (both games)" in w and "10 phones at most" in w, w
+            get("/_sethome?ip=192.168.1.50&ssid=Smart")     # on home Wi-Fi: Setup gives the address
+            pg.evaluate("dset()")
+            pg.wait_for_selector("#p-setup .hwarn:has-text('192.168.1.50')", timeout=8000)
+            shot("3g-setup-home-both-games")
+            get("/_sethome")
+            pg.evaluate("draft=null;dset()")
+            # the address shows the game: /game/B now; /game/A opens game A
+            assert pg.evaluate("location.pathname") == "/game/B"
+            pg.goto(URL + "/game/A")
+            pg.wait_for_selector("#gsw button.on")
+            assert pg.inner_text("#gsw button.on") == "Game A" and pg.evaluate("G") == 0
+            pg.goto(URL + "/game/b")
+            pg.wait_for_selector("#gsw button.on:has-text('Game B')")
+            assert pg.evaluate("location.pathname") == "/game/B"
+            pg.click("#gsw button:has-text('Game A')")
+            assert pg.evaluate("location.pathname") == "/game/A"
+            pg.click("#gsw button:has-text('Game B')")
+            pg.goto(URL + "/")                              # plain address: the game this phone used last
+            pg.wait_for_selector("#gsw button.on:has-text('Game B')")
             # Game B turned off (from another phone): this one goes back to A
             get("/act?two=0")
             pg.wait_for_timeout(1500)
             assert pg.locator("#gsw button").count() == 0
             assert pg.evaluate("G") == 0 and pg.evaluate("localStorage.getItem('knobbyGame')") == "0"
+            assert pg.evaluate("location.pathname") == "/game/A"
+            pg.goto(URL + "/game/B")                        # B is off: /game/B shows game A
+            pg.wait_for_selector("#nav button")
+            pg.wait_for_timeout(1200)
+            assert pg.evaluate("G") == 0 and pg.evaluate("location.pathname") == "/game/A"
             # turning it off here asks first; Cancel keeps it
             get("/act?two=1")
             pg.wait_for_timeout(1500)

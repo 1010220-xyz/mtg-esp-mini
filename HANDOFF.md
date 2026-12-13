@@ -283,16 +283,26 @@ tag is the same number with a v (`v0.1.04`).
     want 64 KB free.
   - BOOT short press also logs `game B is on: N players`; start-up logs
     `game B is on: saved game restored` (or `new game`).
-  - Hotspot stays at 8 phones (`AP_MAX_PHONES`, the user's earlier
-    call). The ESP32-C3's hotspot maximum is 10 (ESP-IDF). On the house
-    Wi-Fi there's no phone limit from the board.
+  - Hotspot now takes 10 phones (`AP_MAX_PHONES` 10, was 8; the
+    ESP32-C3's maximum in ESP-IDF; the user's call). The Setup → New
+    game warning (`APMAX` 10) shows only when the players of both games
+    add up to more than 10 (one game alone can't: 10 seats max). It shows
+    on and off home Wi-Fi; on home Wi-Fi it gives the house network and
+    address instead. On the house Wi-Fi the board has no phone limit.
+  - Addresses: `/game/A` and `/game/B` (any case) serve the page, which
+    picks that game (`PG` in page.h) and remembers it on the phone; plain
+    `/` opens the game this phone used last. While two games are on, the
+    address follows the switch (`gUrl`, history.replaceState). /game/B
+    with B off shows game A and changes the address to /game/A. Board:
+    `handle_any` in the .ino; the page is in flash, so no extra RAM.
   - Tested: `test_game.py` two_games_off_by_default, two_games_are_separate,
     two_games_clocks_are_separate, two_games_survive_restart (via the
     real pack/unpack), two_games_off_and_on,
     two_games_share_names_stats_colours, game_b_save_fits_when_full;
     `test_page.py` switch shown only when on, taps go to B only, This is
-    me per game, warning counts both games, turned off elsewhere → back
-    to A, turning off asks. Not compiled for the board yet.
+    me per game, warning only over 10 in both games (and the home Wi-Fi
+    address), /game/A, /game/b, plain /, /game/B while off, turned off
+    elsewhere → back to A, turning off asks. Not compiled for the board yet.
 
 ## Next steps
 
@@ -401,7 +411,7 @@ The save formats haven't changed since 0.1.0.
 Wi-Fi (board code):
 - Hotspot `MTG-Mini-XXXX`, password `mini1234` (a board that saved the
   old default `knobby1234` switches at start-up), 192.168.4.1, sign-in
-  page redirect, 8 phones max (`AP_MAX_PHONES` in the .ino; 9-10 players use home Wi-Fi), transmit power 8.5 dBm by default (many
+  page redirect, 10 phones max (`AP_MAX_PHONES` in the .ino, the C3's limit; from 0.1.12, was 8; over 10 players in both games: home Wi-Fi), transmit power 8.5 dBm by default (many
   SuperMinis have a weak antenna design).
 - Home Wi-Fi (optional, AP+STA): scans all channels and joins the
   strongest access point (the user's network "Smart" is on channels 1 and

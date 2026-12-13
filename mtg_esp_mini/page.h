@@ -160,7 +160,7 @@ function LY(n){n=Math.min(Math.max(n,1),LMAX);const o=(S&&S.odd)|0;if(n%2==0||n=
   for(let i=0;i<k;i++){const x=E+Math.round(i*c),w=E+Math.round((i+1)*c)-x;t.push([x,0,w,120]);b.push([x,120,w,120]);}
   return t.concat(b.reverse(),[[0,0,E,240]]);}
  return o==2?row(k+1,0).concat(row(k,120,1)):row(k,0).concat(row(k+1,120,1));}
-const LMAX=10,APMAX=8;   /* seats; phones the board's own hotspot takes */
+const LMAX=10,APMAX=10;   /* seats; phones the board's own hotspot takes */
 /* Setup > New game, 9-10 players: the hotspot can't take everyone, so the board must be on home Wi-Fi */
 function apWarn(n){const o=S&&S.two?S.npo:0,tot=n+o;if(tot<=APMAX)return '';const ip=DS&&DS.ip;
  const who=o?`${tot} players (both games)`:`${n} players`;
@@ -172,11 +172,15 @@ const LS=(k,d)=>{try{return localStorage.getItem(k)??d}catch(e){return d}},SS=(k
    requests (/state /act /chart /plane) for game B carry g=1; saved names,
    stats and colours are shared. "This is me" is kept per game. */
 let G=LS('knobbyGame','0')=='1'?1:0;
+/* the address picks the game too: /game/A or /game/B (plain / = the one this phone used last) */
+const PG=location.pathname.match(/^\/game\/([ab])\/?$/i);
+if(PG){G=PG[1].toUpperCase()=='B'?1:0;SS('knobbyGame',G);}
+function gUrl(){const u='/game/'+(G?'B':'A');if(location.pathname!=u)try{history.replaceState(null,'',u);}catch(e){}}
 const MEK=()=>G?'knobbyMe1':'knobbyMe';
 const F0=window.fetch.bind(window);
 window.fetch=(u,o)=>{if(G&&typeof u=='string'&&/^\/(state|act|chart|plane)(\?|$)/.test(u))u+=(u.indexOf('?')<0?'?':'&')+'g=1';return F0(u,o);};
 function setGame(g){G=g?1:0;SS('knobbyGame',G);me=parseInt(LS(MEK(),'-1'));}
-function pickGame(g){if(g==G)return;closeS();setGame(g);S=null;PC=null;draft=null;SW=null;GW=-1;busy=false;load();if(tab=='tools')chart();}
+function pickGame(g){if(g==G)return;closeS();setGame(g);gUrl();S=null;PC=null;draft=null;SW=null;GW=-1;busy=false;load();if(tab=='tools')chart();}
 function gameB(on){if(!on&&!confirm('Turn Game B off? Game B ends and everyone goes back to Game A.'))return;act('two='+(on?1:0));}
 /* this phone's table view: 'std' standard, 'me' from my seat (turned round when
    my seat is on the top row; end seats stay standard), 'flip' turned round by hand */
@@ -591,7 +595,8 @@ function draw(){if(S.active!==GWA){GWA=S.active;GW=-1;}   /* the turn moved: Gro
  if(open>=0&&kind=='p')sheet(open,true);if(kind=='w')seatWiz(true);}
 function load(){if(busy)return;busy=true;const g0=G;fetch('/state').then(r=>r.json()).then(s=>{busy=false;
  if(G!=g0)return;                     /* switched games while this was on its way */
- if(s.g!=G)setGame(s.g);              /* Game B was turned off: back to A */
+ if(s.g!=G){setGame(s.g);if(s.two||location.pathname!='/')gUrl();}   /* Game B is off: back to A (and /game/A) */
+ else if(s.two)gUrl();                /* two games: the address shows which one */
  S=s;if(me>=S.players.length)me=-1;
  const a=document.activeElement;if(a&&a.tagName=='INPUT')return;draw();}).catch(()=>{busy=false;});}
 function chart(){Promise.all([fetch('/chart').then(r=>r.json()),fetch('/state').then(r=>r.json())]).then(([c,s])=>{
