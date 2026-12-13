@@ -722,14 +722,35 @@ def main():
             tab("table")
             assert pg.locator("#gsw button").count() == 0
             a_before = [p["life"] for p in jst()["players"]]
+            a_names = [p["name"] for p in jst()["players"]]
             tab("setup")
+            # Cancel on "Start Game B" turns it off again; A untouched
             pg.click("button[onclick^=gameB]")
-            pg.wait_for_selector("#gsw button")
-            assert pg.locator("#gsw button").count() == 2
-            assert pg.inner_text("#gsw button.on") == "Game A"
-            shot("11-two-games-setup")
-            # this phone switches to Game B: taps go to B, A is untouched
-            pg.click("#gsw button:has-text('Game B')")
+            pg.wait_for_selector("#sh:has-text('Start Game B')")
+            pg.click("#sh button:has-text('Cancel')")
+            pg.wait_for_timeout(800)
+            assert jst()["two"] is False and pg.evaluate("G") == 0
+            # turning Game B on: this phone moves to B, picks players, then seats them
+            pg.click("button[onclick^=gameB]")
+            pg.wait_for_selector("#sh:has-text('Start Game B')")
+            assert pg.inner_text("#gsw button.on") == "Game B"
+            shot("11-start-game-b")
+            for _ in range(3):
+                pg.click("#sh button:has-text('−')")         # 4 -> 1, stops at 1
+            pg.click("#sh button:has-text('+')"); pg.click("#sh button:has-text('+')")
+            pg.click("#sh button:has-text('Next: seat players')")
+            pg.wait_for_selector("#sh :text('Seat players')")
+            assert len(jst(1)["players"]) == 3 and jst(1)["two"] is True
+            assert [p["life"] for p in jst()["players"]] == a_before            # Game A untouched
+            assert [p["name"] for p in jst()["players"]] == a_names
+            pg.click("#sh button:has-text('Done')")
+            pg.wait_for_timeout(300)
+            # back in Setup on B: New game says which game it's for
+            tab("setup")
+            assert "New game — Game B" in pg.inner_text("#p-setup")
+            pg.evaluate("draft=null")
+            get("/act?g=1&newgame=1&np=6&life=40")         # (6 seats in B for the tests below)
+            # this phone is on Game B: taps go to B, A is untouched
             tab("table")
             pg.wait_for_timeout(1200)
             assert pg.inner_text("#gsw button.on") == "Game B"

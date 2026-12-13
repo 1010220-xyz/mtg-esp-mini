@@ -123,7 +123,7 @@ canvas{width:100%;background:#0b0b16;border-radius:8px}
 <div id="p-ota" class="sec"><h3>Firmware updates</h3><div class="row"><button onclick="otaCheck()">Check for updates</button></div>
 <div id="ota" class="hint" style="text-align:left;margin:4px 0"></div><div id="ghl"></div></div>
 
-<div id="sheet" onclick="if(event.target.id=='sheet')closeS()"><div id="sh"></div></div>
+<div id="sheet" onclick="if(event.target.id=='sheet'){if(kind=='b')bCancel();else closeS();}"><div id="sh"></div></div>
 <script>
 const CN=["Cmdr tax","Partner tax","Poison","Experience","Energy","Storm","Treasure","City's Blessing","Rad","Speed"];
 /* counter k's name: built in, or one the table named (S.cn, slots 10..13) */
@@ -181,7 +181,24 @@ const F0=window.fetch.bind(window);
 window.fetch=(u,o)=>{if(G&&typeof u=='string'&&/^\/(state|act|chart|plane)(\?|$)/.test(u))u+=(u.indexOf('?')<0?'?':'&')+'g=1';return F0(u,o);};
 function setGame(g){G=g?1:0;SS('knobbyGame',G);me=parseInt(LS(MEK(),'-1'));}
 function pickGame(g){if(g==G)return;closeS();setGame(g);gUrl();S=null;PC=null;draft=null;SW=null;GW=-1;busy=false;load();if(tab=='tools')chart();}
-function gameB(on){if(!on&&!confirm('Turn Game B off? Game B ends and everyone goes back to Game A.'))return;act('two='+(on?1:0));}
+/* Turning Game B on: this phone moves to Game B, asks how many players
+   (and starting life), starts Game B with that, then opens Seat players.
+   Game A keeps going untouched. Cancel (or tapping outside) turns B off again. */
+let BD=null;
+function gameB(on){if(!on){if(!confirm('Turn Game B off? Game B ends and everyone goes back to Game A.'))return;act('two=0');return;}
+ BD={np:4,life:(S&&S.life0)||40};fetch('/act?two=1').then(()=>{pickGame(1);bSheet();});}
+function bD(k,d,lo,hi){BD[k]=Math.min(hi,Math.max(lo,BD[k]+d));bSheet();}
+function bSheet(){if(!BD)return;open=-1;kind='b';
+ showS(`<div class="row" style="justify-content:space-between"><b style="font-size:18px">Start Game B</b><button onclick="bCancel()">Cancel</button></div>
+ <p class="hint" style="text-align:left;margin:0 0 6px">Game A keeps going as it is. This phone is now on Game B.</p>
+ <div class="row"><span class="lbl">Players</span><button onclick="bD('np',-1,1,LMAX)">−</button><span class="num">${BD.np}</span><button onclick="bD('np',1,1,LMAX)">+</button></div>
+ <div class="row"><span class="lbl">Starting life</span>${[20,25,30,40].map(v=>`<button class="${BD.life==v?'sel':''}" onclick="BD.life=${v};bSheet()">${v}</button>`).join('')}</div>
+ ${apWarn(BD.np)}
+ <div class="row"><button class="go" onclick="bStart()">Next: seat players</button></div>`);}
+function bStart(){const d=BD;BD=null;
+ fetch('/act?newgame=1&np='+d.np+'&track='+d.np+'&life='+d.life).then(()=>Promise.all([fetch('/state').then(r=>r.json()),lists()]))
+ .then(([s])=>{S=s;draft=null;SW=null;setTab('table');seatWiz();});}
+function bCancel(){BD=null;closeS();fetch('/act?two=0').then(()=>pickGame(0));}
 /* this phone's table view: 'std' standard, 'me' from my seat (turned round when
    my seat is on the top row; end seats stay standard), 'flip' turned round by hand */
 let rot=LS('knobbyRot','std');
@@ -340,7 +357,7 @@ function dr(k,d,lo,hi){draft[k]=Math.min(hi,Math.max(lo,draft[k]+d));if(k=='np')
 function drawSetup(){if(!draft)draft={np:S.np,track:S.track,life:S.life0};const P=S.players;
  const same=draft.np==S.np&&draft.track==S.track&&draft.life==S.life0;
  const step=(lb,k,lo,hi)=>`<div class="row"><span class="lbl">${lb}</span><button onclick="dr('${k}',-1,${lo},${hi})">−</button><span class="num">${draft[k]}</span><button onclick="dr('${k}',1,${lo},${hi})">+</button></div>`;
- let h=`<div class="sec"><h3>New game</h3>${step('Players','np',1,LMAX)}${apWarn(draft.np)}${step('Starting life','life',1,999)}
+ let h=`<div class="sec"><h3>New game${S.two?' — Game '+(G?'B':'A'):''}</h3>${step('Players','np',1,LMAX)}${apWarn(draft.np)}${step('Starting life','life',1,999)}
  <div class="row"><span class="lbl"></span>${[20,25,30,40].map(v=>`<button class="${draft.life==v?'sel':''}" onclick="draft.life=${v};drawSetup()">${v}</button>`).join('')}</div>
  <div class="row"><button class="go" onclick="newGame()">${same?'Start new game':'Start new game with this setup'}</button>${same?'':'<button onclick="draft=null;drawSetup()">Undo changes</button>'}</div>
 </div>
@@ -358,7 +375,7 @@ function drawSetup(){if(!draft)draft={np:S.np,track:S.track,life:S.life0};const 
  ${oddRow(S.players.length)}</div>
  <div class="sec"><h3>Two games</h3>
  <div class="row"><span class="lbl">Second game (Game B)</span><button class="${S.two?'sel':''}" onclick="gameB(${S.two?0:1})">${S.two?'On':'Off'}</button></div>
- <p class="hint" style="text-align:left;margin:4px 0 0">For when the group splits into two tables. Each phone picks Game A or Game B at the top of the page. Each game has its own setup and options; saved names, stats and colours are shared. Game B starts with Game A's setup.</p></div>
+ <p class="hint" style="text-align:left;margin:4px 0 0">For when the group splits into two tables. Each phone picks Game A or Game B at the top of the page. Each game has its own setup and options; saved names, stats and colours are shared. Turning it on moves this phone to Game B and asks how many players; Game A keeps going.</p></div>
  ${dispHTML()}<div class="sec"><h3>Player stats</h3>`;
  if(LI&&LI.stats.length)h+='<table><tr><th>Name</th><th>Won</th><th>Out</th><th>Scooped</th></tr>'+LI.stats.map(s=>`<tr><td>${esc(s[0])}</td><td>${s[1]}</td><td>${s[2]}</td><td>${s[3]}</td></tr>`).join('')+'</table>';
  else h+='<p class="hint" style="text-align:left">No results saved yet. Mark a winner under Game → Results.</p>';
@@ -457,7 +474,7 @@ function otaWait(){const old=DS.ver,t0=Date.now();otaMsg('Installed. The device 
   otaMsg(vcmp(j.ver,old)!=0?'Done: now running version '+esc(j.ver)+'.':'The device restarted on version '+esc(j.ver)+' (the update didn\'t take).');if(tab=='setup')drawSetup();})
   .catch(()=>{if(Date.now()-t0<120000)setTimeout(tick,2000);else otaMsg('The device hasn\'t come back yet. Reconnect this phone to its Wi-Fi and reload the page.');});
  setTimeout(tick,5000);}
-function newGame(){const d=draft;if(!confirm('Start a new game: '+d.np+' players, '+d.life+' life? This clears life, counters and the timer.'))return;
+function newGame(){const d=draft;if(!confirm('Start a new game'+(S.two?' for Game '+(G?'B':'A'):'')+': '+d.np+' players, '+d.life+' life? This clears life, counters and the timer.'))return;
  fetch('/act?newgame=1&np='+d.np+'&track='+d.track+'&life='+d.life).then(()=>Promise.all([fetch('/state').then(r=>r.json()),lists()]))
  .then(([s])=>{S=s;draft=null;SW=null;draw();seatWiz();});}
 

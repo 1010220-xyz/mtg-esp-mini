@@ -241,7 +241,13 @@ tag is the same number with a v (`v0.1.04`).
     seats and strip in the right places, −1/+1 taps on a turned table,
     Rotate table both ways, bottom-row / end-seat / 1-player cases).
 
-- 0.1.12: not built yet (current `main`; v0.1.11 is tagged). **Two games on
+- 0.1.12: **tagged** (v0.1.12, commit c18a01c; built and flashed by the
+  user). Board results: with two games (8 + 4 seats) and one phone,
+  132 KB free, lowest 109 KB, "enough for updates straight from GitHub".
+  Found on the board: turning on Game B left the phone on Game A, so
+  Setup → New game (4 players) restarted game A, and game B was the copy
+  of A's 8-seat setup: it looked like the running game had moved to B.
+  Fixed in 0.1.13. **Two games on
   one board** (the user's goal: one board per house that can run two
   tables when the group splits). Saved game A and settings are kept (no
   format change; game B uses two new keys).
@@ -314,9 +320,26 @@ tag is the same number with a v (`v0.1.04`).
     address), /game/A, /game/b, plain /, /game/B while off, turned off
     elsewhere → back to A, turning off asks. Not compiled for the board yet.
 
+- 0.1.13: not built yet (current `main`). Page only; saved data kept.
+  - Turning Game B on (Setup → Two games) now moves this phone to Game B
+    and opens "Start Game B": Players (default 4) and Starting life, then
+    "Next: seat players" starts game B with that and opens the seating
+    screen (then the Table tab). Game A is never touched. Cancel, or
+    tapping outside the sheet, turns Game B off again. (`gameB`, `BD`,
+    `bSheet`, `bStart`, `bCancel`; the sheet is kind 'b'.) The hotspot
+    warning shows there too.
+  - While two games are on, Setup's section reads "New game — Game A/B"
+    and its confirm says which game.
+  - Tested: `test_page.py` (Cancel turns B off and A is untouched; on →
+    phone on B, players picked, seating screen, A's lives and names
+    unchanged; "New game — Game B" label).
+
 ## Next steps
 
-00. Build 0.1.12 (two games). Check: BOOT line free memory (was it
+00. Build 0.1.13: turn on Two games with a game running in A: the phone
+   should move to Game B and ask for players, then seats; Game A keeps
+   its game. Then the 0.1.12 checks below.
+   Earlier: build 0.1.12 (two games). Check: BOOT line free memory (was it
    much lower than 0.1.11?); Setup → Two games on; phones switch Game
    A / Game B; play both; unplug the board and plug back in: both games
    come back (log `game B is on: saved game restored`), and no `game B not
