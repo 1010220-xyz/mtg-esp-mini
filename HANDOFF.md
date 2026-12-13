@@ -178,7 +178,7 @@ tag is the same number with a v (`v0.1.04`).
     Results, or a seat's sheet) shows "Mark NAME as Won? (now: ...)";
     Cancel changes nothing. Tapping the result already set does nothing;
     Clear / None doesn't ask (it can be set again). Page only (`setRes`).
-- 0.1.10: tagged v0.1.10 (commit 359f1a4). Name on home Wi-Fi, board
+- 0.1.10: **released** (v0.1.10, commit 359f1a4). Name on home Wi-Fi, board
   code only (`mtg_esp_mini.ino`); saved data kept.
   - Default name is now `magic` (http://magic.local), was
     `mtg-mini-xxxx` from the chip ID. Hotspot name unchanged.
