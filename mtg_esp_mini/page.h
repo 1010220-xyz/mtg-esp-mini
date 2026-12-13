@@ -117,7 +117,7 @@ canvas{width:100%;background:#0b0b16;border-radius:8px}
 
 <div id="p-setup"></div>
 <div id="p-ota" class="sec"><h3>Firmware updates</h3><div class="row"><button onclick="otaCheck()">Check for updates</button></div>
-<div id="ota" class="hint" style="text-align:left;margin:4px 0"></div></div>
+<div id="ota" class="hint" style="text-align:left;margin:4px 0"></div><div id="ghl"></div></div>
 
 <div id="sheet" onclick="if(event.target.id=='sheet')closeS()"><div id="sh"></div></div>
 <script>
@@ -364,7 +364,10 @@ function snRename(k){const n=LI&&LI.names[k],v=$('sni').value.trim();if(n==null|
  fetch('/act?renname='+encodeURIComponent(n)+'&to='+encodeURIComponent(v)).then(r=>r.json()).then(j=>{
   if(j.text!='ok'){$('snr').textContent='Could not rename it.';return;}closeS();load();lists().then(()=>{if(tab=='setup')drawSetup();});});}
 /* Setup > Device: Wi-Fi and firmware */
-function dset(){return fetch('/settings').then(r=>r.json()).then(j=>{DS=j;if(tab=='setup'&&S)drawSetup();});}
+/* links to the project on GitHub (from the board's releases address) */
+function ghLinks(){const e=$('ghl'),r=DS&&DS.releases;if(!e||!r)return;const all=r.replace(/\/latest$/,''),repo=all.replace(/\/releases$/,'');
+ e.innerHTML=`<p class="hint" style="text-align:left;margin:6px 0 2px"><a href="${esc(repo)}" target="_blank" style="color:#80cbc4">MTG-ESP Mini on GitHub</a> · <a href="${esc(all)}" target="_blank" style="color:#80cbc4">Downloads (all versions)</a><br>These need internet: they won't open while this phone is on the board's own hotspot.</p>`;}
+function dset(){return fetch('/settings').then(r=>r.json()).then(j=>{DS=j;ghLinks();if(tab=='setup'&&S)drawSetup();});}
 function dispHTML(){if(!DS)return '<div class="sec"><h3>Device</h3><p class="hint">Loading…</p></div>';
  const ln=(k,v)=>`<div class="row"><span class="lbl">${k}</span><span>${v}</span></div>`;
  const hs=esc(DS.hotspot)+(DS.apoff?(DS.apon===false?' · off while on home Wi-Fi':' · on (goes off on home Wi-Fi)'):'');

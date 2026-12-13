@@ -215,6 +215,10 @@ tag is the same number with a v (`v0.1.04`).
     "Clear all saved names" (asks). Seats keep their names; a name is
     saved again when someone sits down with it. `saved_name_delete()`,
     `saved_names_clear()`, `/act?delname=NAME`, `/act?namesclear=1`.
+  - Setup → Firmware updates: links "MTG-ESP Mini on GitHub" (the repo)
+    and "Downloads (all versions)" (Releases), made from the board's
+    `releases` address in /settings (`ghLinks`, `#ghl`), with a note that
+    they need internet (not on the board's own hotspot). Page only.
   - Tested: `test_game.py` `stats_reset`, `saved_names_forget`,
     `saved_name_rename` (rename, merge a typo, capitals only, refusals;
     incl. after a restart); `test_page.py` Setup buttons (Cancel keeps, OK
@@ -303,7 +307,7 @@ API code, with address/undefined-behaviour checks):
   results ask first (Cancel keeps it, OK sets it, same result asks nothing); table view per
   phone (My side / Standard question, Rotate table, taps on a turned table);
   Setup reset player stats and saved names (rename with the seat following,
-  empty-seat name refused, forget one, clear all); every update
+  empty-seat name refused, forget one, clear all); GitHub links on Setup; every update
   path with GitHub and the board faked (board pull, too big, low memory,
   phone download, no release yet, file picker). Fake board answers via
   `test/serve.py` `/_otacheck?<json>`.

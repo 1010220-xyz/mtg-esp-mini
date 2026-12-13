@@ -611,6 +611,15 @@ def main():
             shot("7d-setup-cleared")
             tab("table")
 
+            # GitHub links under Firmware updates (Setup only)
+            tab("setup")
+            pg.wait_for_selector("#ghl a")
+            hrefs = pg.eval_on_selector_all("#ghl a", "a=>a.map(x=>x.href)")
+            assert hrefs == ["https://github.com/test/mtg-esp-mini", "https://github.com/test/mtg-esp-mini/releases"], hrefs
+            assert pg.eval_on_selector_all("#ghl a", "a=>a.every(x=>x.target=='_blank')")
+            tab("table")
+            assert not pg.is_visible("#ghl a")
+
             # Firmware update, the device offline: this phone fetches it
             tab("setup")
             def fake_github(route):
