@@ -49,7 +49,7 @@ change and comes back after a power cut.
 On the page, tap **Wi-Fi** (top right) and enter your home network. After
 a restart the board joins it **and keeps its own hotspot on**. At home,
 phones can stay on the house Wi-Fi and open the address shown on that
-page, or `http://mtg-mini-xxxx.local`.
+page, or `http://magic.local`.
 
 On the same page you can tick **Turn the hotspot off while on home
 Wi-Fi**. The hotspot then goes off a minute after the board joins your

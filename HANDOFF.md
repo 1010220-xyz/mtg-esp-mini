@@ -278,7 +278,7 @@ Wi-Fi (board code):
   strongest access point (the user's network "Smart" is on channels 1 and
   6, probably a mesh; joining the weak one once gave a connection that
   passed no traffic). Retries after 5, 10, 20, 30 s. mDNS
-  `mtg-mini-xxxx.local`.
+  `magic.local`.
 - Hotspot-off option (`ap_loop`): off 60 s after home Wi-Fi comes up, on
   at once when it drops, on for 10 min after a short BOOT press.
 - `/wifi` page: home Wi-Fi, hotspot password, transmit power, the

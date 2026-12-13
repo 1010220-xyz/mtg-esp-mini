@@ -394,7 +394,8 @@ static void wifi_start(void)
   uint8_t mac[6];
   esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
   snprintf(ap_ssid, sizeof(ap_ssid), "MTG-Mini-%02X%02X", mac[4], mac[5]);
-  snprintf(host_name, sizeof(host_name), "mtg-mini-%02x%02x", mac[4], mac[5]);
+  /* Name on home Wi-Fi: http://magic.local (same on every board). */
+  snprintf(host_name, sizeof(host_name), "magic");
 
   WiFi.persistent(false);                    /* our settings live in our own storage */
   WiFi.onEvent(on_wifi_event);
