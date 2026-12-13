@@ -10,6 +10,7 @@
 #include <WebServer.h>
 #include <DNSServer.h>
 #include <ESPmDNS.h>
+#include <mdns.h>
 #include <Preferences.h>
 #include <esp_mac.h>
 #include <esp_random.h>
@@ -28,6 +29,7 @@
 #define DEFAULT_AP_PASS "mini1234"
 #define OLD_DEFAULT_AP_PASS "knobby1234"   /* the default before 0.1.03 */
 #define SAVE_DELAY_MS 2000         /* save this long after the first change */
+#define DEFAULT_HOST "magic"       /* http://magic.local on home Wi-Fi */
 
 /* ---------- platform hooks for game.cpp ---------- */
 uint32_t plat_ms(void) { return millis(); }
@@ -55,7 +57,30 @@ static wifi_cfg_t wcfg;
 static Preferences prefs;
 static WebServer server(80);
 static DNSServer dns;
-static char ap_ssid[24], host_name[24];
+static char ap_ssid[24];
+
+/* Name on home Wi-Fi (http://<name>.local). Set on the /wifi page and
+   saved as its own key "host" (so the Wi-Fi settings format stays the
+   same); "magic" when not set. If another device on the network already
+   has the name, mDNS picks the next free one by itself (magic-2,
+   magic-3, ...), so host_now() asks mDNS for the name really in use. */
+static char host_name[24];
+
+static bool host_ok(const char *s)
+{
+  size_t n = strlen(s);
+  if (n < 1 || n > sizeof(host_name) - 1 || s[0] == '-' || s[n - 1] == '-') return false;
+  for (size_t i = 0; i < n; i++)
+    if (!((s[i] >= 'a' && s[i] <= 'z') || (s[i] >= '0' && s[i] <= '9') || s[i] == '-')) return false;
+  return true;
+}
+
+static const char *host_now(void)
+{
+  static char h[MDNS_NAME_BUF_LEN];
+  if (mdns_hostname_get(h) == ESP_OK && h[0]) return h;
+  return host_name;
+}
 
 /* home Wi-Fi joining: one attempt at a time, waiting longer after each
    failure (hammering a router can make it stop answering) */
@@ -132,6 +157,12 @@ static void load_all(void)
     }
   }
   ap_off_home = prefs.getUChar("apoff", 0) != 0;
+  strcpy(host_name, DEFAULT_HOST);
+  if (prefs.isKey("host")) {
+    char h[sizeof(host_name)] = "";
+    prefs.getString("host", h, sizeof(h));
+    if (host_ok(h)) strcpy(host_name, h);
+  }
   n = prefs.getBytesLength("cfg");
   if (n == sizeof(settings_t)) {
     static settings_t s;
@@ -176,7 +207,7 @@ void plat_device_info(std::string &j)
   j += ",\"ip\":\"";
   if (sta_up) j += WiFi.localIP().toString().c_str();
   j += "\",\"mdns\":\"";
-  j += host_name;
+  j += host_now();
   j += "\",\"pages\":\"" MINI_PAGES_URL "\",\"releases\":\"" MINI_RELEASES_URL "\"";
 }
 
@@ -211,7 +242,7 @@ static void send_restarting(const String &msg)
 static void handle_wifi(void)
 {
   if (server.method() == HTTP_POST) {
-    String ssid = server.arg("ssid"), pass = server.arg("pass"), ap = server.arg("ap");
+    String ssid = server.arg("ssid"), pass = server.arg("pass"), ap = server.arg("ap"), host = server.arg("host");
     if (server.hasArg("forget")) {
       wcfg.ssid[0] = wcfg.pass[0] = '\0';
       wifi_save();
@@ -225,6 +256,18 @@ static void handle_wifi(void)
                   "<p><a href='/wifi'>Back</a></p></body></html>");
       return;
     }
+    host.trim();
+    host.toLowerCase();
+    host.replace(" ", "-");
+    if (!host.length()) host = DEFAULT_HOST;
+    if (!host_ok(host.c_str())) {
+      server.send(200, "text/html; charset=utf-8", String(WIFI_HEAD) +
+                  "<p class='box'>The network name can use letters, numbers and dashes (not at the start or end), "
+                  "up to 23 characters. Nothing was changed.</p><p><a href='/wifi'>Back</a></p></body></html>");
+      return;
+    }
+    if (host == DEFAULT_HOST) prefs.remove("host");
+    else prefs.putString("host", host.c_str());
     if (ssid != wcfg.ssid) wcfg.pass[0] = '\0';            /* a new network: its own password */
     snprintf(wcfg.ssid, sizeof(wcfg.ssid), "%s", ssid.c_str());
     if (pass.length()) snprintf(wcfg.pass, sizeof(wcfg.pass), "%s", pass.c_str());
@@ -247,7 +290,9 @@ static void handle_wifi(void)
     h += "Home Wi-Fi: not set up";
   } else if (sta_up) {
     h += "Home Wi-Fi: on <b>" + html_escape(wcfg.ssid) + "</b><br>Open <b>http://" + WiFi.localIP().toString() +
-         "</b><br>or <b>http://" + String(host_name) + ".local</b>";
+         "</b><br>or <b>http://" + String(host_now()) + ".local</b>";
+    if (strcmp(host_now(), host_name) != 0)
+      h += "<br>(" + String(host_name) + ".local is taken by another device on this network)";
   } else {
     h += "Home Wi-Fi: connecting to <b>" + html_escape(wcfg.ssid) + "</b>...";
     if (sta_fails) h += String("<br>Tries failed: ") + sta_fails + " (reason " + sta_reason + ")";
@@ -262,6 +307,11 @@ static void handle_wifi(void)
     WiFi.scanDelete();
   }
   h += "<label>Home Wi-Fi password (leave empty to keep)</label><input name='pass' type='password'>";
+  h += "<label>Name on home Wi-Fi (default " DEFAULT_HOST ")</label><input name='host' autocapitalize='off' value='" +
+       html_escape(host_name) + "'>"
+       "<div style='font-size:13px;opacity:.7;margin-top:4px'>Phones open http://name.local. If another board on the "
+       "same network already has this name, this one takes the next free one by itself (" DEFAULT_HOST "-2, "
+       DEFAULT_HOST "-3...) and shows it above.</div>";
   h += "<label>Hotspot password (8+ characters, empty = keep)</label><input name='ap' autocapitalize='off' placeholder='" +
        String(strcmp(wcfg.ap_pass, DEFAULT_AP_PASS) == 0 ? "default: " DEFAULT_AP_PASS : "(set)") + "'>";
   h += "<label>Transmit power (lower if phones can't connect)</label><select name='tx'>";
@@ -394,8 +444,6 @@ static void wifi_start(void)
   uint8_t mac[6];
   esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
   snprintf(ap_ssid, sizeof(ap_ssid), "MTG-Mini-%02X%02X", mac[4], mac[5]);
-  /* Name on home Wi-Fi: http://magic.local (same on every board). */
-  snprintf(host_name, sizeof(host_name), "magic");
 
   WiFi.persistent(false);                    /* our settings live in our own storage */
   WiFi.onEvent(on_wifi_event);
@@ -443,6 +491,20 @@ static void wifi_loop(void)
   }
 }
 
+/* Log it when mDNS had to pick another name because ours was taken. */
+static void host_loop(void)
+{
+  static uint32_t last = 0;
+  static char logged[MDNS_NAME_BUF_LEN] = "";
+  if (!sta_up || millis() - last < 2000) return;
+  last = millis();
+  const char *h = host_now();
+  if (strcmp(h, logged) == 0) return;
+  snprintf(logged, sizeof(logged), "%s", h);
+  if (strcmp(h, host_name) != 0)
+    Serial.printf("[mini] %s.local is taken by another device on this network: now http://%s.local\n", host_name, h);
+}
+
 /* ---------- LED and BOOT button ---------- */
 static void led(bool on) { digitalWrite(LED_PIN, on ? LOW : HIGH); }
 
@@ -454,8 +516,9 @@ static void led_loop(void)
   led(on);
 }
 
-/* Hold BOOT for 5 s: forget home Wi-Fi and reset the hotspot password
-   (the way back in if the password is lost). A short press logs status. */
+/* Hold BOOT for 5 s: forget home Wi-Fi and reset the hotspot password and
+   the name on home Wi-Fi (the way back in if the password is lost). A
+   short press logs status. */
 static void button_loop(void)
 {
   static uint32_t down_ms = 0;
@@ -479,6 +542,7 @@ static void button_loop(void)
     wifi_defaults();
     wifi_save();
     prefs.putUChar("apoff", 0);
+    prefs.remove("host");
     save_now();
     ESP.restart();
   }
@@ -504,6 +568,7 @@ void loop()
   dns.processNextRequest();
   server.handleClient();
   wifi_loop();
+  host_loop();
   ap_loop();
   button_loop();
   led_loop();

@@ -160,7 +160,7 @@ tag is the same number with a v (`v0.1.04`).
     about 2.8 KB.
   - Idea: remember a commander with each saved name (would change the
     settings save, resetting saved names and stats once).
-- 0.1.09: not built yet (current `main`). Page and settings option only;
+- 0.1.09: **released** (v0.1.09, commit 10a5602). Page and settings option only;
   saved games and settings are kept (no format change).
   - Odd player counts (3, 5, 7, 9): "Odd player sits" picks where the
     extra seat goes, to match the real table: Right end (as before), Left
@@ -178,10 +178,33 @@ tag is the same number with a v (`v0.1.04`).
     Results, or a seat's sheet) shows "Mark NAME as Won? (now: ...)";
     Cancel changes nothing. Tapping the result already set does nothing;
     Clear / None doesn't ask (it can be set again). Page only (`setRes`).
+- 0.1.10: not built yet (current `main`). Name on home Wi-Fi, board
+  code only (`mtg_esp_mini.ino`); saved data kept.
+  - Default name is now `magic` (http://magic.local), was
+    `mtg-mini-xxxx` from the chip ID. Hotspot name unchanged.
+  - Settable on the /wifi page ("Name on home Wi-Fi"): letters, numbers,
+    dashes, 1-23 characters, lowercased, spaces become dashes, empty =
+    `magic`. Saved as its own key `host` (removed when it's the default),
+    so the `wifi` settings format is unchanged. Holding BOOT 5 s resets it.
+  - Auto fallback: if the name is taken on the network, the ESP32 mDNS
+    library renames the board itself (`magic` -> `magic-2` -> `magic-3`;
+    checked in espressif mdns `_mdns_mangle_name`). `host_now()` asks
+    `mdns_hostname_get()` for the name really in use, so the /wifi page,
+    Setup -> Device (`mdns` in /settings) and the log show it. Log line:
+    `[mini] magic.local is taken by another device on this network: now
+    http://magic-2.local` (checked every 2 s while on home Wi-Fi).
+  - Not compiled yet: first build confirms `mdns_hostname_get` links
+    with core 3.3.13.
 
 ## Next steps
 
-0. 0.1.08 is released; build 0.1.09 (adds the odd-seat choice and
+0. Build 0.1.10 (name on home Wi-Fi). Try: the log after joining home
+   Wi-Fi says `http://magic.local`; open it. Set the name to `magic-2` on
+   the Wi-Fi page and open http://magic-2.local after the restart. With
+   two boards on home Wi-Fi both left at `magic`, the second one logs
+   `magic.local is taken ... now http://magic-2.local` and its Wi-Fi page
+   shows that name.
+   Earlier (0.1.09, released): build 0.1.09 (adds the odd-seat choice and
    result warnings; game.h/api.cpp/page.h changed). Coming from 0.1.07 or
    earlier, first boot logs `no saved game: new game` once (0.1.08
    changed the save layout). Try: with 5 players, Seat players → Odd player sits → Left end / Top

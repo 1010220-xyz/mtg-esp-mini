@@ -51,6 +51,12 @@ a restart the board joins it **and keeps its own hotspot on**. At home,
 phones can stay on the house Wi-Fi and open the address shown on that
 page, or `http://magic.local`.
 
+The `magic` part is the board's **name on home Wi-Fi**, and you can
+change it on the same page (for example `magic-2` for a second board).
+If another board on the network already has the name, this one takes the
+next free one by itself (`magic-2`, `magic-3`, ...) and the Wi-Fi page
+and Setup → Device show the name it really got.
+
 On the same page you can tick **Turn the hotspot off while on home
 Wi-Fi**. The hotspot then goes off a minute after the board joins your
 network, and comes back by itself whenever home Wi-Fi drops. A short
@@ -68,8 +74,8 @@ press on BOOT turns it back on for 10 minutes.
   (including the chip temperature). If the hotspot is set to turn off on
   home Wi-Fi, it also turns the hotspot back on for 10 minutes.
 - **Hold BOOT for 5 seconds** (the LED flickers): resets the Wi-Fi settings.
-  Home Wi-Fi is forgotten and the hotspot password goes back to
-  `mini1234`, then the board restarts. The game and player list are kept.
+  Home Wi-Fi is forgotten, the hotspot password goes back to
+  `mini1234` and the name back to `magic`, then the board restarts. The game and player list are kept.
 
 ### If phones can't connect
 
