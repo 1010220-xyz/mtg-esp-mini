@@ -342,15 +342,27 @@ function drawSetup(){if(!draft)draft={np:S.np,track:S.track,life:S.life0};const 
  else h+='<p class="hint" style="text-align:left">No results saved yet. Mark a winner under Game → Results.</p>';
  h+='<div class="row"><button onclick="lists().then(drawSetup)">Refresh</button>'+(LI&&LI.stats.length?'<button class="warn" onclick="statsReset()">Reset player stats</button>':'')+'</div></div>';
  const nm=(LI&&LI.names)||[];
- h+='<div class="sec"><h3>Saved names</h3>'+(nm.length?'<div class="row">'+nm.map((x,k)=>`<button onclick="delName(${k})">${esc(x)} ✕</button>`).join('')+
-  '</div><p class="hint" style="text-align:left;margin:2px 0">Tap a name to forget it. Seated players keep their names.</p><div class="row"><button class="warn" onclick="namesClear()">Clear all saved names</button></div>'
+ h+='<div class="sec"><h3>Saved names</h3>'+(nm.length?'<div class="row">'+nm.map((x,k)=>`<button onclick="snSheet(${k})">${esc(x)} ✎</button>`).join('')+
+  '</div><p class="hint" style="text-align:left;margin:2px 0">Tap a name to fix its spelling or forget it.</p><div class="row"><button class="warn" onclick="namesClear()">Clear all saved names</button></div>'
   :'<p class="hint" style="text-align:left">No saved names. Names are saved when someone sits down or is renamed.</p>')+'</div>';
  $('p-setup').innerHTML=h;}
 /* Setup: reset stats, forget saved names (asks first) */
 function setupDo(q){return fetch('/act?'+q).then(()=>lists()).then(()=>{if(tab=='setup')drawSetup();});}
 function statsReset(){if(confirm('Reset player stats? Every player\'s wins, outs and scoops go back to 0. This can\'t be undone.'))setupDo('statsreset=1');}
 function namesClear(){if(confirm('Forget all saved names? Players at the table keep their names.'))setupDo('namesclear=1');}
-function delName(k){const n=LI&&LI.names[k];if(n!=null&&confirm('Forget the saved name "'+n+'"?'))setupDo('delname='+encodeURIComponent(n));}
+function delName(k){const n=LI&&LI.names[k];if(n!=null&&confirm('Forget the saved name "'+n+'"? Seated players keep their names.'))setupDo('delname='+encodeURIComponent(n)).then(closeS);}
+/* a saved name's menu: Rename (stats and seats follow; onto another saved name = merge) or Forget */
+function snSheet(k){const n=LI&&LI.names[k];if(n==null)return;open=-1;kind='sn';
+ showS(`<div class="row" style="justify-content:space-between"><b style="font-size:18px">${esc(n)}</b><button onclick="closeS()">Close</button></div>
+ <div class="row"><input id="sni" maxlength="15" value="${esc(n)}" style="flex:1"><button class="go" onclick="snRename(${k})">Rename</button></div>
+ <p class="hint" style="text-align:left">Renaming keeps this player's colour and moves their stats to the new name. If the new name already has stats, they're added together. Anyone sitting at the table with this name is renamed too.</p>
+ <div class="row"><button class="warn" onclick="delName(${k})">Forget this name</button></div><p id="snr" class="hint" style="text-align:left"></p>`);}
+function snRename(k){const n=LI&&LI.names[k],v=$('sni').value.trim();if(n==null||!v||v==n)return closeS();
+ if(/^P([1-9]|10)$/.test(v)){$('snr').textContent='P1 to P10 are empty-seat names: pick another name.';return;}
+ const st=(LI.stats||[]).find(s=>s[0].toLowerCase()==v.toLowerCase()&&s[0]!=n);
+ if((LI.names.includes(v)||st)&&!confirm(`"${v}" is already saved. Merge "${n}" into "${v}" (stats added together)?`))return;
+ fetch('/act?renname='+encodeURIComponent(n)+'&to='+encodeURIComponent(v)).then(r=>r.json()).then(j=>{
+  if(j.text!='ok'){$('snr').textContent='Could not rename it.';return;}closeS();load();lists().then(()=>{if(tab=='setup')drawSetup();});});}
 /* Setup > Device: Wi-Fi and firmware */
 function dset(){return fetch('/settings').then(r=>r.json()).then(j=>{DS=j;if(tab=='setup'&&S)drawSetup();});}
 function dispHTML(){if(!DS)return '<div class="sec"><h3>Device</h3><p class="hint">Loading…</p></div>';

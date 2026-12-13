@@ -203,6 +203,44 @@ def saved_names_forget(h):
 
 
 @test
+def saved_name_rename(h):
+    h.act("p=0&name=Jon")
+    h.act("p=0&color=4")                # Jon is Red
+    h.act("p=1&name=Bob")
+    h.act("p=0&result=3")               # Jon won (stats: Jon 1 win, Bob 1 out)
+    h.act("p=2&cmdr=Atraxa")
+    assert h.text("renname=Jon&to=John") == "ok"
+    assert h.j("/lists")["names"] == ["Bob", "John"]
+    s = h.state()
+    assert s["players"][0]["name"] == "John" and s["players"][0]["ci"] == 4
+    stats = {x[0]: x[1:] for x in h.j("/lists")["stats"]}
+    assert stats["John"] == [1, 0, 0] and "Jon" not in stats, stats
+    h.act("p=0&result=0")               # the seat's result moved with the name: clearing takes it off John
+    stats = {x[0]: x[1:] for x in h.j("/lists")["stats"]}
+    assert stats["John"] == [0, 0, 0], stats
+    h.act("p=0&result=3")
+    # a typo merged back: "Bobby" gets 2 outs as its own name, then Bobby -> Bob
+    h.act("p=3&name=Bobby")
+    h.act("p=3&result=1")
+    assert {x[0]: x[1:] for x in h.j("/lists")["stats"]}["Bobby"] == [0, 1, 0]
+    assert h.text("renname=Bobby&to=Bob") == "ok"
+    names = h.j("/lists")["names"]
+    assert names.count("Bob") == 1 and "Bobby" not in names, names
+    stats = {x[0]: x[1:] for x in h.j("/lists")["stats"]}
+    assert stats["Bob"] == [0, 2, 0] and "Bobby" not in stats, stats
+    assert [p["name"] for p in h.state()["players"]][:4] == ["John", "Bob", "P3", "Bob"]
+    # only capitals change: one entry, stats kept
+    assert h.text("renname=Bob&to=BOB") == "ok"
+    assert {x[0]: x[1:] for x in h.j("/lists")["stats"]}["BOB"] == [0, 2, 0]
+    # refused: unknown name, empty, an empty-seat name
+    assert h.text("renname=Nobody&to=X") == "no"
+    assert h.text("renname=John&to=") == "no"
+    assert h.text("renname=John&to=P3") == "no"
+    assert h.get("/_reboot")[1] == "ok"
+    assert "John" in h.j("/lists")["names"] and h.state()["players"][0]["name"] == "John"
+
+
+@test
 def team_win(h):
     h.act("p=0&team=1")
     h.act("p=1&team=1")

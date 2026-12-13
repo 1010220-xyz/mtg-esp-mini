@@ -569,7 +569,7 @@ def main():
             pg.evaluate("lists().then(drawSetup)")
             pg.wait_for_selector("#p-setup button:has-text('Reset player stats')")
             names0 = json.loads(get("/lists"))["names"]
-            assert len(names0) >= 2 and pg.locator("#p-setup button:has-text('✕')").count() == len(names0)
+            assert len(names0) >= 2 and pg.locator("#p-setup .sec:has(h3:text-is('Saved names')) button:has-text('✎')").count() == len(names0)
             shot("7c-setup-reset")
             ok[0] = False                                   # Cancel: nothing changes
             pg.click("#p-setup button:has-text('Reset player stats')")
@@ -581,10 +581,28 @@ def main():
             pg.wait_for_selector("#p-setup:has-text('No results saved yet')")
             assert json.loads(get("/lists"))["stats"] == [] and "Reset player stats" in asked[n]
             assert not pg.is_visible("#p-setup button:has-text('Reset player stats')")
-            pg.click("#p-setup button:has-text('%s ✕')" % names0[0])     # forget one
-            pg.wait_for_timeout(400)
-            assert json.loads(get("/lists"))["names"] == names0[1:] and names0[0] in asked[-1]
-            assert pg.locator("#p-setup button:has-text('✕')").count() == len(names0) - 1
+            # a saved name's menu: Rename (seat follows), then Forget
+            old = names0[0]
+            seat_of = [p["name"] for p in json.loads(get("/state"))["players"]].index(old)
+            pg.click("#p-setup .sec:has(h3:text-is('Saved names')) button:has-text('%s ✎')" % old)
+            pg.wait_for_selector("#sni")
+            shot("7e-saved-name")
+            pg.fill("#sni", "P3")                       # an empty-seat name: refused
+            pg.click("#sh button:has-text('Rename')")
+            pg.wait_for_selector("#snr:has-text('empty-seat')")
+            pg.fill("#sni", old + "z")
+            pg.click("#sh button:has-text('Rename')")
+            pg.wait_for_selector("#sheet", state="hidden")
+            pg.wait_for_timeout(300)
+            assert json.loads(get("/lists"))["names"][0] == old + "z"
+            assert json.loads(get("/state"))["players"][seat_of]["name"] == old + "z"
+            assert pg.locator("#p-setup .sec:has(h3:text-is('Saved names')) button:has-text('%sz ✎')" % old).count() == 1
+            pg.click("#p-setup .sec:has(h3:text-is('Saved names')) button:has-text('%sz ✎')" % old)
+            pg.click("#sh button:has-text('Forget this name')")       # forget one
+            pg.wait_for_selector("#sheet", state="hidden")
+            pg.wait_for_timeout(300)
+            assert json.loads(get("/lists"))["names"] == names0[1:] and (old + "z") in asked[-1]
+            assert pg.locator("#p-setup .sec:has(h3:text-is('Saved names')) button:has-text('✎')").count() == len(names0) - 1
             seated = [p["name"] for p in json.loads(get("/state"))["players"]]
             pg.click("#p-setup button:has-text('Clear all saved names')")
             pg.wait_for_selector("#p-setup:has-text('No saved names')")

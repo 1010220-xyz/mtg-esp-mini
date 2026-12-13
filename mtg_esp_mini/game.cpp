@@ -717,6 +717,58 @@ bool saved_name_delete(const char *name)
     return false;
 }
 
+/* Setup: fix a saved name. The list entry keeps its place and colour, its
+   stats move to the new name (added together if the new name has stats
+   already, e.g. a typo merged back into the right player), and seats with
+   the old name take the new one (commander, colour and the rest stay). */
+static uint16_t add16(uint16_t a, uint16_t b) { return a + b > 0xFFFF ? 0xFFFF : (uint16_t)(a + b); }
+
+bool saved_name_rename(const char *from, const char *to)
+{
+    int i, j, count = saved_count();
+    char nm[NAME_LEN];
+    user_stat_t *a, *b;
+    if (to == NULL || to[0] == '\0' || is_default_name(to)) return false;
+    snprintf(nm, sizeof(nm), "%s", to);
+    for (i = 0; i < count; i++) if (strcmp(cfg.saved_names[i], from) == 0) break;
+    if (i == count) return false;
+    if (strcmp(from, nm) == 0) return true;
+    for (j = 0; j < count; j++) if (j != i && strcmp(cfg.saved_names[j], nm) == 0) break;
+    if (j < count) {                     /* the new name is saved too: one entry, the one higher up */
+        int keep = i < j ? i : j, drop = i < j ? j : i;
+        int8_t c = cfg.saved_name_colors[j] >= 0 ? cfg.saved_name_colors[j] : cfg.saved_name_colors[i];
+        snprintf(cfg.saved_names[keep], NAME_LEN, "%s", nm);
+        cfg.saved_name_colors[keep] = c;
+        memmove(&cfg.saved_names[drop], &cfg.saved_names[drop + 1], (size_t)(count - 1 - drop) * NAME_LEN);
+        memmove(&cfg.saved_name_colors[drop], &cfg.saved_name_colors[drop + 1], (size_t)(count - 1 - drop));
+        memset(cfg.saved_names[count - 1], 0, NAME_LEN);
+        cfg.saved_name_colors[count - 1] = -1;
+    } else {
+        snprintf(cfg.saved_names[i], NAME_LEN, "%s", nm);
+    }
+    a = stat_find(from, false);
+    b = stat_find(nm, false);
+    if (a != NULL && b != NULL && a != b) {   /* both have stats: add them up, drop the old one */
+        b->wins = add16(b->wins, a->wins);
+        b->eliminated = add16(b->eliminated, a->eliminated);
+        b->scooped = add16(b->scooped, a->scooped);
+        int k = (int)(a - cfg.stats);
+        memmove(&cfg.stats[k], &cfg.stats[k + 1], (size_t)(cfg.stats_count - 1 - k) * sizeof(user_stat_t));
+        cfg.stats_count--;
+        memset(&cfg.stats[cfg.stats_count], 0, sizeof(user_stat_t));
+    } else if (a != NULL) {                    /* new name (or only its capitals changed) */
+        memset(a->name, 0, NAME_LEN);
+        snprintf(a->name, NAME_LEN, "%s", nm);
+    }
+    for (int p = 0; p < MAX_PLAYERS; p++) {
+        if (strcmp(gs.names[p], from) == 0) memcpy(gs.names[p], nm, NAME_LEN);
+        if (strcmp(gs.result_name[p], from) == 0) memcpy(gs.result_name[p], nm, NAME_LEN);
+    }
+    settings_changed();
+    changed();
+    return true;
+}
+
 static void name_remember_color(const char *name, int color)
 {
     if (is_default_name(name)) return;

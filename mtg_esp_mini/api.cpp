@@ -299,6 +299,9 @@ static int act(const api_args_t &a, std::string &body, std::string &type)
         saved_names_clear();
         return text_reply(body, type, "ok");
     }
+    if (has(a, "renname")) {                     /* Setup: fix a saved name (stats and seats follow) */
+        return text_reply(body, type, saved_name_rename(str(a, "renname").c_str(), clean_name(str(a, "to")).c_str()) ? "ok" : "no");
+    }
     if (has(a, "delname")) {                     /* Setup: forget one saved name */
         return text_reply(body, type, saved_name_delete(str(a, "delname").c_str()) ? "ok" : "no");
     }

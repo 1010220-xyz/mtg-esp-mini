@@ -202,13 +202,22 @@ tag is the same number with a v (`v0.1.04`).
     already marked in the current game stop counting (clearing them later
     takes nothing off, `stat_adjust` skips missing names); new results
     count. `stats_reset()`, `/act?statsreset=1`.
-  - Setup → Saved names (new section): each saved name as a "Name ✕"
-    button (asks, then forgets that one, with its remembered colour) and
+  - Setup → Saved names (new section): each saved name is a "Name ✎"
+    button that opens a menu (`snSheet`):
+    - Rename: the list entry keeps its place and colour; its stats move
+      to the new name; seats with the old name take the new one (their
+      result too, so changing it later adjusts the new name's stats;
+      commander and colour stay). If the new name is already saved or has
+      stats, the page asks to merge: one list entry (the higher one),
+      stats added together. Only capitals changed = same entry. Refused:
+      empty, P1..P10. `saved_name_rename()`, `/act?renname=OLD&to=NEW`.
+    - Forget this name (asks): forgets it and its remembered colour.
     "Clear all saved names" (asks). Seats keep their names; a name is
     saved again when someone sits down with it. `saved_name_delete()`,
     `saved_names_clear()`, `/act?delname=NAME`, `/act?namesclear=1`.
-  - Tested: `test_game.py` `stats_reset`, `saved_names_forget` (incl.
-    after a restart); `test_page.py` Setup buttons (Cancel keeps, OK
+  - Tested: `test_game.py` `stats_reset`, `saved_names_forget`,
+    `saved_name_rename` (rename, merge a typo, capitals only, refusals;
+    incl. after a restart); `test_page.py` Setup buttons (Cancel keeps, OK
     resets, forget one, clear all, seats keep names).
   - Table view per phone: each phone can show the Table tab from its
     player's side. Picking "This is me" (Me tab or a seat's sheet) asks
@@ -293,7 +302,8 @@ API code, with address/undefined-behaviour checks):
   and Top side on the Table with the turn strip beside the end seat;
   results ask first (Cancel keeps it, OK sets it, same result asks nothing); table view per
   phone (My side / Standard question, Rotate table, taps on a turned table);
-  Setup reset player stats and saved names (forget one, clear all); every update
+  Setup reset player stats and saved names (rename with the seat following,
+  empty-seat name refused, forget one, clear all); every update
   path with GitHub and the board faked (board pull, too big, low memory,
   phone download, no release yet, file picker). Fake board answers via
   `test/serve.py` `/_otacheck?<json>`.
