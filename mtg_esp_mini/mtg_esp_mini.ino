@@ -118,17 +118,36 @@ static void wifi_defaults(void)
 
 static void wifi_save(void) { prefs.putBytes("wifi", &wcfg, sizeof(wcfg)); }
 
+static uint8_t pack_buf[GAME_PACK_MAX];   /* game B's packed save */
+
 static void save_now(void)
 {
   static game_t img;               /* about 5 KB: kept off the stack */
+  uint8_t *pk = pack_buf;
+  game_select(0);                  /* normally already: requests put A back */
   if (settings_dirty) {
+    game_opts_t ob;
     settings_dirty = false;
-    prefs.putBytes("cfg", &cfg, sizeof(cfg));
+    prefs.putBytes("cfg", &cfg, sizeof(cfg));      /* shared lists + game A's options */
+    game_b_opts_image(&ob);
+    prefs.putBytes("optb", &ob, sizeof(ob));       /* game B's options, and whether it's on */
+    if (!game_b_on() && prefs.isKey("gameb")) prefs.remove("gameb");   /* free the space */
   }
   if (game_dirty) {
+    uint8_t mask = game_dirty_mask;
     game_dirty = false;
-    game_save_image(&img);
-    prefs.putBytes("game", &img, sizeof(img));
+    game_dirty_mask = 0;
+    if (mask & 1) {
+      game_save_image(&img);
+      prefs.putBytes("game", &img, sizeof(img));
+    }
+    if ((mask & 2) && game_b_on()) {
+      game_select(1);
+      uint32_t n = game_pack(pk, GAME_PACK_MAX);
+      game_select(0);
+      if (n == 0 || prefs.putBytes("gameb", pk, n) != n)
+        Serial.printf("[mini] game B not saved (%u bytes packed)\n", (unsigned)n);
+    }
   }
   dirty_since = 0;
 }
@@ -169,17 +188,36 @@ static void load_all(void)
     prefs.getBytes("cfg", &s, sizeof(s));
     if (!game_settings_load(&s, sizeof(s))) Serial.printf("[mini] saved settings not readable, using defaults\n");
   }
+  n = prefs.getBytesLength("optb");
+  if (n == sizeof(game_opts_t)) {
+    game_opts_t ob;
+    prefs.getBytes("optb", &ob, sizeof(ob));
+    game_b_opts_load(&ob, sizeof(ob));
+  }
+  bool a_ok = false;
   n = prefs.getBytesLength("game");
   if (n == sizeof(game_t)) {
     prefs.getBytes("game", &img, sizeof(img));
-    if (game_load(&img, sizeof(img))) {
-      Serial.printf("[mini] saved game restored (turn %d)\n", gs.turn);
-      return;
-    }
+    a_ok = game_load(&img, sizeof(img));
   }
-  Serial.printf("[mini] no saved game: new game, %d players, %d life\n", game_players(), cfg.start_life);
-  game_new(game_players(), cfg.start_life);
+  if (a_ok) {
+    Serial.printf("[mini] saved game restored (turn %d)\n", gs.turn);
+  } else {
+    Serial.printf("[mini] no saved game: new game, %d players, %d life\n", game_players(), cfg.start_life);
+    game_new(game_players(), cfg.start_life);
+  }
+  game_select(1);
+  n = prefs.getBytesLength("gameb");
+  bool b_ok = false;
+  if (n > 0 && n <= GAME_PACK_MAX) {
+    prefs.getBytes("gameb", pack_buf, n);
+    b_ok = game_unpack(pack_buf, n);
+  }
+  if (!b_ok) game_new(game_players(), cfg.start_life);   /* B's own setup */
+  if (game_b_on()) Serial.printf("[mini] game B is on: %s, %d players\n", b_ok ? "saved game restored" : "new game", game_players());
+  game_select(0);
   game_dirty = settings_dirty = false;
+  game_dirty_mask = 0;
 }
 
 /* chip temperature in °C (the ESP32-C3's own sensor, rough: +-5 degrees) */
@@ -530,6 +568,11 @@ static void button_loop(void)
     Serial.printf("[mini] %s (hotspot %s), home Wi-Fi %s%s, %d players, free memory %u, chip %.0f C\n", ap_ssid,
                   ap_running ? "on" : "off", wcfg.ssid[0] ? wcfg.ssid : "not set", sta_up ? " (up)" : "", game_players(),
                   (unsigned)ESP.getFreeHeap(), chip_temp());
+    if (game_b_on()) {
+      game_select(1);
+      Serial.printf("[mini] game B is on: %d players\n", game_players());
+      game_select(0);
+    }
     if (ap_off_home && wcfg.ssid[0]) ap_rescue_until = millis() + AP_RESCUE_MS;   /* hotspot on for 10 minutes */
     if (sta_up)
       Serial.printf("[mini] home Wi-Fi: http://%s, channel %d, signal %d dBm, access point %s\n",

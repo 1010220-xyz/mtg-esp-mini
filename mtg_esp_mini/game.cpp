@@ -13,13 +13,106 @@
 #define GAME_MAGIC 0x4D47u       /* "GM" */
 #define GAME_VERSION 3           /* 2: rad, speed, custom counters, Undercity; 3: commander names, 10 seats */
 
+#define OPTS_MAGIC 0x4F42u       /* "OB": game B's options */
+#define OPTS_VERSION 1
+
 settings_t cfg;
-game_t gs;
+game_t games[GAMES];
+game_t *gp = &games[0];
 volatile bool game_dirty = false, settings_dirty = false;
+volatile uint8_t game_dirty_mask = 0;
 const int game_clock_minutes[CLOCK_CHOICES] = {0, 10, 15, 20, 25, 30, 45};
 
-static void changed(void) { game_dirty = true; }
+static int sel = 0;                  /* the selected game */
+static game_opts_t other_opts;       /* the game that isn't selected: its options */
+static bool b_on = false;
+
+static void changed(void) { game_dirty = true; game_dirty_mask |= (uint8_t)(1u << sel); }
 static void settings_changed(void) { settings_dirty = true; }
+
+/* ---------- two games (see game.h) ---------- */
+static void opts_from_cfg(game_opts_t *o)
+{
+    memset(o, 0, sizeof(*o));
+    o->magic = OPTS_MAGIC;
+    o->version = OPTS_VERSION;
+    o->num_players = cfg.num_players;
+    o->clock_choice = cfg.clock_choice;
+    o->auto_eliminate = cfg.auto_eliminate;
+    o->random_first = cfg.random_first;
+    o->turn_tracker = cfg.turn_tracker;
+    o->planechase = cfg.planechase;
+    o->odd_seat = cfg.odd_seat;
+    o->start_life = cfg.start_life;
+}
+
+static void opts_to_cfg(const game_opts_t *o)
+{
+    cfg.num_players = o->num_players;
+    cfg.clock_choice = o->clock_choice;
+    cfg.auto_eliminate = o->auto_eliminate;
+    cfg.random_first = o->random_first;
+    cfg.turn_tracker = o->turn_tracker;
+    cfg.planechase = o->planechase;
+    cfg.odd_seat = o->odd_seat;
+    cfg.start_life = o->start_life;
+}
+
+void game_select(int g)
+{
+    game_opts_t mine;
+    if (g < 0 || g >= GAMES) g = 0;
+    if (g == sel) return;
+    opts_from_cfg(&mine);
+    opts_to_cfg(&other_opts);
+    other_opts = mine;
+    sel = g;
+    gp = &games[g];
+}
+
+int game_selected(void) { return sel; }
+bool game_b_on(void) { return b_on; }
+
+void game_b_opts_image(game_opts_t *out)
+{
+    if (sel == 1) opts_from_cfg(out);
+    else *out = other_opts;
+    out->magic = OPTS_MAGIC;
+    out->version = OPTS_VERSION;
+    out->enabled = b_on ? 1 : 0;
+}
+
+/* Called right after game_defaults / game_settings_load, with A selected. */
+bool game_b_opts_load(const void *buf, uint32_t len)
+{
+    const game_opts_t *in = (const game_opts_t *)buf;
+    if (len != sizeof(game_opts_t) || in->magic != OPTS_MAGIC || in->version != OPTS_VERSION) return false;
+    game_select(0);
+    other_opts = *in;
+    if (other_opts.num_players < 1 || other_opts.num_players > MAX_PLAYERS) other_opts.num_players = 4;
+    if (other_opts.clock_choice >= CLOCK_CHOICES) other_opts.clock_choice = 0;
+    if (other_opts.odd_seat > 3) other_opts.odd_seat = 0;
+    b_on = in->enabled != 0;
+    return true;
+}
+
+static void game_fresh(void);
+
+void game_b_enable(bool on)
+{
+    int was = sel;
+    if (on == b_on) return;
+    b_on = on;
+    if (on) {                        /* a fresh game B with game A's setup */
+        game_select(0);
+        opts_from_cfg(&other_opts);
+        game_select(1);
+        game_fresh();
+        changed();
+        game_select(was);
+    }
+    settings_changed();
+}
 
 /* ---------- colour tables (game.c / types.h) ---------- */
 static const uint32_t seat_colors[MAX_PLAYERS] = {     /* vivid shade; = the first 10 of the palette */
@@ -109,6 +202,18 @@ void game_defaults(void)
     cfg.start_life = 40;
     cfg.auto_eliminate = 1;
     for (int i = 0; i < SAVED_NAMES; i++) cfg.saved_name_colors[i] = -1;
+    sel = 0;
+    opts_from_cfg(&other_opts);
+    b_on = false;
+    for (int g = GAMES - 1; g >= 0; g--) {
+        gp = &games[g];
+        game_fresh();
+    }
+    game_dirty_mask = 0;
+}
+
+static void game_fresh(void)        /* the selected game, as new */
+{
     memset(&gs, 0, sizeof(gs));
     gs.magic = GAME_MAGIC;
     gs.version = GAME_VERSION;
@@ -118,10 +223,11 @@ void game_defaults(void)
     gs.in_play[0] = gs.in_play[1] = -1;
 }
 
-bool game_settings_load(const void *buf, uint32_t len)
+bool game_settings_load(const void *buf, uint32_t len)   /* game A's options are in it */
 {
     const settings_t *in = (const settings_t *)buf;
     if (len != sizeof(settings_t) || in->magic != SETTINGS_MAGIC || in->version != SETTINGS_VERSION) return false;
+    game_select(0);
     memcpy(&cfg, in, sizeof(cfg));
     if (cfg.num_players < 1 || cfg.num_players > MAX_PLAYERS) cfg.num_players = 4;
     if (cfg.clock_choice >= CLOCK_CHOICES) cfg.clock_choice = 0;
@@ -180,6 +286,97 @@ bool game_load(const void *buf, uint32_t len)
         gs.timer_on = 1;
     }
     return true;
+}
+
+/* ---------- game B's packed save (see game.h) ---------- */
+#define PACK_MAGIC 0x5042u       /* "BP" */
+
+typedef struct {
+    uint16_t magic, version;     /* version = GAME_VERSION of the game inside */
+    uint16_t raw_len, spare;
+} pack_head_t;
+
+/* Zero runs become 0x00 + count (1..255); every other byte is itself. */
+static uint32_t zrle(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t max)
+{
+    uint32_t i = 0, o = 0;
+    while (i < n) {
+        if (in[i] == 0) {
+            uint32_t run = 1;
+            while (i + run < n && in[i + run] == 0 && run < 255) run++;
+            if (o + 2 > max) return 0;
+            out[o++] = 0;
+            out[o++] = (uint8_t)run;
+            i += run;
+        } else {
+            if (o + 1 > max) return 0;
+            out[o++] = in[i++];
+        }
+    }
+    return o;
+}
+
+static bool unzrle(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t len)
+{
+    uint32_t i = 0, o = 0;
+    while (i < n) {
+        if (in[i] == 0) {
+            if (i + 1 >= n || in[i + 1] == 0 || o + in[i + 1] > len) return false;
+            memset(out + o, 0, in[i + 1]);
+            o += in[i + 1];
+            i += 2;
+        } else {
+            if (o >= len) return false;
+            out[o++] = in[i++];
+        }
+    }
+    return o == len;
+}
+
+static game_t scratch;              /* pack / unpack work space (about 5 KB, shared) */
+#define PACK_LOG_MAX 64
+
+/* the newest `keep` log entries, oldest first from slot 0 (ages, as saved) */
+static void trim_log(game_t *img, int keep)
+{
+    log_entry_t tmp[PACK_LOG_MAX];
+    if (keep > PACK_LOG_MAX) keep = PACK_LOG_MAX;
+    int n = img->log_count < keep ? img->log_count : keep;
+    for (int i = 0; i < n; i++)   /* i = 0 oldest kept */
+        tmp[i] = img->log[(img->log_head - n + i + LOG_MAX) % LOG_MAX];
+    memset(img->log, 0, sizeof(img->log));
+    memcpy(img->log, tmp, (size_t)n * sizeof(log_entry_t));
+    img->log_count = (int16_t)n;
+    img->log_head = (int16_t)(n % LOG_MAX);
+}
+
+uint32_t game_pack(uint8_t *out, uint32_t max)
+{
+    game_t &img = scratch;
+    static const int keeps[] = {PACK_LOG_MAX, 32, 8, 0};
+    pack_head_t h = {PACK_MAGIC, GAME_VERSION, (uint16_t)sizeof(game_t), 0};
+    if (max <= sizeof(h)) return 0;
+    for (unsigned k = 0; k < sizeof(keeps) / sizeof(keeps[0]); k++) {
+        game_save_image(&img);
+        trim_log(&img, keeps[k]);
+        uint32_t n = zrle((const uint8_t *)&img, sizeof(img), out + sizeof(h), max - sizeof(h));
+        if (n) {
+            memcpy(out, &h, sizeof(h));
+            return n + sizeof(h);
+        }
+    }
+    return 0;
+}
+
+bool game_unpack(const uint8_t *in, uint32_t len)
+{
+    game_t &img = scratch;
+    pack_head_t h;
+    if (len < sizeof(h)) return false;
+    memcpy(&h, in, sizeof(h));
+    if (h.magic != PACK_MAGIC || h.version != GAME_VERSION || h.raw_len != sizeof(game_t)) return false;
+    if (!unzrle(in + sizeof(h), len - sizeof(h), (uint8_t *)&img, sizeof(img))) return false;
+    return game_load(&img, sizeof(img));
 }
 
 /* ---------- life log (damage_log.c) ---------- */
@@ -760,12 +957,16 @@ bool saved_name_rename(const char *from, const char *to)
         memset(a->name, 0, NAME_LEN);
         snprintf(a->name, NAME_LEN, "%s", nm);
     }
-    for (int p = 0; p < MAX_PLAYERS; p++) {
-        if (strcmp(gs.names[p], from) == 0) memcpy(gs.names[p], nm, NAME_LEN);
-        if (strcmp(gs.result_name[p], from) == 0) memcpy(gs.result_name[p], nm, NAME_LEN);
+    for (int g = 0; g < GAMES; g++) {    /* seats in both games */
+        game_t *G = &games[g];
+        for (int p = 0; p < MAX_PLAYERS; p++) {
+            if (strcmp(G->names[p], from) == 0) memcpy(G->names[p], nm, NAME_LEN);
+            if (strcmp(G->result_name[p], from) == 0) memcpy(G->result_name[p], nm, NAME_LEN);
+        }
     }
     settings_changed();
-    changed();
+    game_dirty = true;
+    game_dirty_mask |= (1u << GAMES) - 1;
     return true;
 }
 
@@ -1019,17 +1220,21 @@ bool delete_color(int index)
     cfg.created_count--;
     for (i = 0; i < SAVED_NAMES; i++)
         if (cfg.saved_name_colors[i] >= 0) cfg.saved_name_colors[i] = (int8_t)remap(cfg.saved_name_colors[i], index);
-    for (i = 0; i < MAX_PLAYERS; i++) {
-        int ref = remap(gs.color_index[i], index);
-        if (ref < 0) {
-            gs.color_index[i] = (int8_t)i;           /* back to the seat colour */
-            if (!gs.color_life[i]) gs.color_override[i] = 0;
-        } else {
-            gs.color_index[i] = (int8_t)ref;
+    for (int g = 0; g < GAMES; g++) {    /* seats in both games */
+        game_t *G = &games[g];
+        for (i = 0; i < MAX_PLAYERS; i++) {
+            int ref = remap(G->color_index[i], index);
+            if (ref < 0) {
+                G->color_index[i] = (int8_t)i;           /* back to the seat colour */
+                if (!G->color_life[i]) G->color_override[i] = 0;
+            } else {
+                G->color_index[i] = (int8_t)ref;
+            }
         }
     }
     settings_changed();
-    changed();
+    game_dirty = true;
+    game_dirty_mask |= (1u << GAMES) - 1;
     return true;
 }
 

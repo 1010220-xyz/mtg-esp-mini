@@ -241,8 +241,66 @@ tag is the same number with a v (`v0.1.04`).
     seats and strip in the right places, −1/+1 taps on a turned table,
     Rotate table both ways, bottom-row / end-seat / 1-player cases).
 
+- 0.1.12: not built yet (current `main`; v0.1.11 is tagged). **Two games on
+  one board** (the user's goal: one board per house that can run two
+  tables when the group splits). Saved game A and settings are kept (no
+  format change; game B uses two new keys).
+  - Setup → Two games → "Second game (Game B)" On/Off (off by default).
+    On: game B starts fresh with game A's setup. Off asks first ("Game B
+    ends"); phones on B go back to A. `/act?two=1|0`.
+  - Each phone picks Game A / Game B at the top (header buttons, only
+    while B is on), kept on the phone (`localStorage` `knobbyGame`).
+    "This is me" is per game (`knobbyMe` for A, `knobbyMe1` for B).
+    Page: `window.fetch` wrapper adds `g=1` to /state /act /chart /plane
+    for B; `pickGame`, `setGame`, `gameB`. A `/state` answer for the
+    other game (switched mid-request) is ignored.
+  - Per game: everything in the game, plus setup and options (players,
+    starting life, clock, Turn Tracker, out at 0, random first,
+    Planechase, odd seat). Shared: saved names, stats (a result at
+    either table counts), made colours. Renaming a saved name or
+    deleting a colour fixes seats in both games.
+  - Board: `games[2]`; `gs` is now a macro for the selected game (`gp`).
+    `api_handle` selects the request's game (`g=1`, only if B is on) and
+    goes back to A after, so saving and the BOOT line see A.
+    `game_select()` swaps the per-game options in and out of `cfg`, so
+    `cfg` keeps A's options and its saved format. B's options and the
+    on/off flag: `game_opts_t`, key `optb` (16 bytes). State JSON: `g`
+    (game answered), `two`, `npo` (the other game's player count, for
+    the hotspot warning, which now counts both games).
+  - Storage: the settings storage (nvs partition) is 20 KB and can't
+    grow by an update (otadata must stay at 0xE000). Game A (5,644 bytes)
+    needs room for a fresh copy each save, so game B is saved packed
+    (`game_pack`/`game_unpack`, key `gameb`, max 1,536 bytes): zero runs
+    squeezed, life log cut to the newest 64 entries (fewer if needed to
+    fit). Measured: typical 6-player game 1,172 bytes; everything full
+    (10 seats, long names and commanders, all counters, all commander
+    damage, Planechase, full log) 1,496. After a power cut B's undo and
+    chart go back 64 changes; in memory the log is full. `gameb` is
+    removed when B is turned off. If B ever doesn't fit, the log says
+    `[mini] game B not saved` and game A is unaffected.
+  - Memory: about 13 KB more RAM (second game, shared pack work space).
+    Check the BOOT line's free memory after the first build; updates
+    want 64 KB free.
+  - BOOT short press also logs `game B is on: N players`; start-up logs
+    `game B is on: saved game restored` (or `new game`).
+  - Hotspot stays at 8 phones (`AP_MAX_PHONES`, the user's earlier
+    call). The ESP32-C3's hotspot maximum is 10 (ESP-IDF). On the house
+    Wi-Fi there's no phone limit from the board.
+  - Tested: `test_game.py` two_games_off_by_default, two_games_are_separate,
+    two_games_clocks_are_separate, two_games_survive_restart (via the
+    real pack/unpack), two_games_off_and_on,
+    two_games_share_names_stats_colours, game_b_save_fits_when_full;
+    `test_page.py` switch shown only when on, taps go to B only, This is
+    me per game, warning counts both games, turned off elsewhere → back
+    to A, turning off asks. Not compiled for the board yet.
+
 ## Next steps
 
+00. Build 0.1.12 (two games). Check: BOOT line free memory (was it
+   much lower than 0.1.11?); Setup → Two games on; phones switch Game
+   A / Game B; play both; unplug the board and plug back in: both games
+   come back (log `game B is on: saved game restored`), and no `game B not
+   saved` lines. Then turn B off.
 0. Build 0.1.10 (name on home Wi-Fi). Try: the log after joining home
    Wi-Fi says `http://magic.local`; open it. Set the name to `magic-2` on
    the Wi-Fi page and open http://magic-2.local after the restart. With

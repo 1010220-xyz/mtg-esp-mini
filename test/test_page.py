@@ -697,6 +697,61 @@ def main():
             pg.set_input_files("#ota input[type=file]", fw)
             pg.wait_for_selector("#ota:has-text('now running version 0.2.0')", timeout=15000)
             os.remove(fw)                      # (only now: the browser reads it while sending)
+
+            # Two games: off by default, no switch at the top
+            def jst(g=0):
+                return json.loads(get("/state" + ("?g=1" if g else "")))
+            tab("table")
+            assert pg.locator("#gsw button").count() == 0
+            a_before = [p["life"] for p in jst()["players"]]
+            tab("setup")
+            pg.click("button[onclick^=gameB]")
+            pg.wait_for_selector("#gsw button")
+            assert pg.locator("#gsw button").count() == 2
+            assert pg.inner_text("#gsw button.on") == "Game A"
+            shot("11-two-games-setup")
+            # this phone switches to Game B: taps go to B, A is untouched
+            pg.click("#gsw button:has-text('Game B')")
+            tab("table")
+            pg.wait_for_timeout(1200)
+            assert pg.inner_text("#gsw button.on") == "Game B"
+            n_b = pg.locator("#tbl .t").count()
+            assert n_b == len(jst(1)["players"])
+            side(0, "left"); side(0, "left"); side(1, "right")
+            b_l = [p["life"] for p in jst(1)["players"]]
+            assert b_l[0] == jst(1)["life0"] - 2 and b_l[1] == jst(1)["life0"] + 1, b_l
+            assert [p["life"] for p in jst()["players"]] == a_before
+            assert pg.evaluate("localStorage.getItem('knobbyGame')") == "1"
+            shot("12-two-games-table-b")
+            # "This is me" is per game
+            pg.evaluate("setMe(1)")
+            pg.click("#gsw button:has-text('Game A')")
+            pg.wait_for_timeout(800)
+            assert pg.evaluate("me") == int(pg.evaluate("localStorage.getItem('knobbyMe')") or -1)
+            pg.click("#gsw button:has-text('Game B')")
+            pg.wait_for_timeout(800)
+            assert pg.evaluate("me") == 1
+            # hotspot warning counts the players of both games
+            tab("setup")
+            pg.evaluate("draft.np=%d;drawSetup()" % (9 - len(jst()["players"])))
+            assert "both games" in pg.inner_text("#p-setup")
+            pg.evaluate("draft=null;drawSetup()")
+            # Game B turned off (from another phone): this one goes back to A
+            get("/act?two=0")
+            pg.wait_for_timeout(1500)
+            assert pg.locator("#gsw button").count() == 0
+            assert pg.evaluate("G") == 0 and pg.evaluate("localStorage.getItem('knobbyGame')") == "0"
+            # turning it off here asks first; Cancel keeps it
+            get("/act?two=1")
+            pg.wait_for_timeout(1500)
+            ok[0] = False
+            pg.click("button[onclick^=gameB]")
+            pg.wait_for_timeout(500)
+            assert jst()["two"] is True and "Game B ends" in asked[-1]
+            ok[0] = True
+            pg.click("button[onclick^=gameB]")
+            pg.wait_for_timeout(800)
+            assert jst()["two"] is False
             b.close()
     finally:
         srv.terminate()

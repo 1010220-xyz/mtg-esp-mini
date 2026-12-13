@@ -148,15 +148,50 @@ typedef struct {
     char plane_status[160];
 } game_t;
 
+/* ---------- two games on one board ----------
+   The board holds two games, A (0) and B (1), for when the group splits
+   into two tables. `gs` is whichever game is selected; the game rules
+   below always work on it. Outside a phone request game A is selected.
+   Board-wide (shared by both): saved names, stats, made colours.
+   Per game: the setup and game options below, kept in cfg for the
+   selected game (so cfg's saved format is unchanged; game A's are the
+   ones saved in cfg, game B's in its own small save). */
+#define GAMES 2
+typedef struct {
+    uint16_t magic, version;
+    uint8_t num_players, clock_choice, auto_eliminate, random_first;
+    uint8_t turn_tracker, planechase, odd_seat;
+    uint8_t enabled;             /* game B only: the second game is on */
+    int16_t start_life;
+    uint8_t spare[2];
+} game_opts_t;
+
 extern settings_t cfg;
-extern game_t gs;
+extern game_t games[GAMES];
+extern game_t *gp;
+#define gs (*gp)
+void game_select(int g);                  /* 0 = A, 1 = B */
+int  game_selected(void);
+bool game_b_on(void);
+void game_b_enable(bool on);              /* turning it on starts game B fresh with A's setup */
+bool game_b_opts_load(const void *buf, uint32_t len);
+void game_b_opts_image(game_opts_t *out); /* B's options to save (any game selected) */
+extern volatile uint8_t game_dirty_mask;  /* bit 0 = game A needs saving, bit 1 = game B */
+
+/* Game B's save is packed small: the board's storage (20 KB) holds game A
+   full size and needs room for a fresh copy of it each time it's saved.
+   Packing squeezes out runs of zero bytes and keeps only the newest
+   life-log entries (in memory the log is full size). */
+#define GAME_PACK_MAX 1536
+uint32_t game_pack(uint8_t *out, uint32_t max);   /* the selected game; 0 if it can't fit */
+bool game_unpack(const uint8_t *in, uint32_t len); /* into the selected game */
 extern const int game_clock_minutes[CLOCK_CHOICES];
 
 /* ---------- start-up / saving ---------- */
-void game_defaults(void);                 /* fresh settings and game */
+void game_defaults(void);                 /* fresh settings and both games; selects A */
 bool game_settings_load(const void *buf, uint32_t len);
-bool game_load(const void *buf, uint32_t len);   /* restores clocks/log ages */
-void game_save_image(game_t *out);        /* copy with times turned into ages */
+bool game_load(const void *buf, uint32_t len);   /* into the selected game; restores clocks/log ages */
+void game_save_image(game_t *out);        /* the selected game, with times turned into ages */
 extern volatile bool game_dirty, settings_dirty;
 
 /* ---------- game ---------- */

@@ -1,7 +1,8 @@
 /* MTG-ESP Mini: the phone page. Started as a copy of MTG-ESP's page
    (knobby_web.cpp) so both look and work the same; changes: no display
    settings (Setup > Device instead), Interplanar Tunnel picks here,
-   seating screen, Undercity, custom counters, card lookup (Scryfall). */
+   seating screen, Undercity, custom counters, card lookup (Scryfall),
+   two games on one board (Game A / Game B switch at the top). */
 #ifndef MINI_PAGE_H
 #define MINI_PAGE_H
 
@@ -37,6 +38,9 @@ nav button.on{background:#2e6b8a}
 @keyframes fl{to{opacity:0}}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:6px;background:#15151f;border:2px solid #333;padding:0 8px;font-size:13px;white-space:nowrap}
 .bar b{font-size:15px}#strip{position:absolute;left:0}
+/* Game A / Game B switch (only while Setup > Two games is on) */
+#gsw{display:flex;gap:4px}#gsw button{padding:6px 12px;font-size:14px;background:#22222f}#gsw button.on{background:#c77d1a}
+@media(max-width:370px){header b{font-size:14px}#gsw button{padding:6px 8px;font-size:13px}}
 #rotb{display:flex;align-items:center;justify-content:center;gap:10px;margin:2px 8px;font-size:13px;opacity:.85}#rotb button{padding:6px 12px;font-size:14px}
 #mev{margin:6px 8px}#mev .bar{height:36px;margin-top:8px;border-radius:10px}
 .card{border-radius:16px;padding:10px 10px 12px;text-align:center}.card.out{opacity:.45}
@@ -83,7 +87,7 @@ canvas{width:100%;background:#0b0b16;border-radius:8px}
 .smap.pick button:not(.sel){outline:2px solid #80cbc4;outline-offset:-5px}
 #swt{font-size:15px;margin:4px 0;min-height:36px}
 </style></head><body>
-<header><b>MTG-ESP Mini</b><a href="/wifi">Wi-Fi</a></header>
+<header><b>MTG-ESP Mini</b><span id="gsw"></span><a href="/wifi">Wi-Fi</a></header>
 <nav id="nav"><button data-t="table">Table</button><button data-t="me">Me</button><button data-t="game">Game</button><button data-t="tools">Tools</button><button data-t="setup">Setup</button></nav>
 
 <div id="p-table"><div id="tbl"></div><div id="rotb"></div><p class="hint">Tap left of a life total for −1, right of it for +1. Tap the number for damage, counters, name, colour and result. Tap the timer bar to pass the turn.</p></div>
@@ -158,15 +162,26 @@ function LY(n){n=Math.min(Math.max(n,1),LMAX);const o=(S&&S.odd)|0;if(n%2==0||n=
  return o==2?row(k+1,0).concat(row(k,120,1)):row(k,0).concat(row(k+1,120,1));}
 const LMAX=10,APMAX=8;   /* seats; phones the board's own hotspot takes */
 /* Setup > New game, 9-10 players: the hotspot can't take everyone, so the board must be on home Wi-Fi */
-function apWarn(n){if(n<=APMAX)return '';const ip=DS&&DS.ip;
+function apWarn(n){const o=S&&S.two?S.npo:0,tot=n+o;if(tot<=APMAX)return '';const ip=DS&&DS.ip;
+ const who=o?`${tot} players (both games)`:`${n} players`;
  const box=t=>`<div class="hwarn" style="border:2px solid #ffb74d;background:#2a2210;color:#ffe0b2;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:14px;text-align:left">⚠ ${t}</div>`;
- if(ip)return box(`The board's own hotspot takes ${APMAX} phones at most. This board is on home Wi-Fi, so with ${n} players have everyone join <b>${esc(DS.home||'your home Wi-Fi')}</b> and open <b>http://${esc(ip)}</b>${DS.mdns?` (or http://${esc(DS.mdns)}.local)`:''}.`);
- return box(`The board's own hotspot takes ${APMAX} phones at most. For ${n} players, connect the board to your home Wi-Fi first (<a href="/wifi" style="color:#ffd54f">Wi-Fi</a>, top right), then everyone joins that network and opens the board's address (shown on Setup → Device). You can still start the game now.`);}
+ if(ip)return box(`The board's own hotspot takes ${APMAX} phones at most. This board is on home Wi-Fi, so with ${who} have everyone join <b>${esc(DS.home||'your home Wi-Fi')}</b> and open <b>http://${esc(ip)}</b>${DS.mdns?` (or http://${esc(DS.mdns)}.local)`:''}.`);
+ return box(`The board's own hotspot takes ${APMAX} phones at most. For ${who}, connect the board to your home Wi-Fi first (<a href="/wifi" style="color:#ffd54f">Wi-Fi</a>, top right), then everyone joins that network and opens the board's address (shown on Setup → Device). You can still start the game now.`);}
 const LS=(k,d)=>{try{return localStorage.getItem(k)??d}catch(e){return d}},SS=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+/* two games on one board: the game this phone follows (0 = A, 1 = B). Game
+   requests (/state /act /chart /plane) for game B carry g=1; saved names,
+   stats and colours are shared. "This is me" is kept per game. */
+let G=LS('knobbyGame','0')=='1'?1:0;
+const MEK=()=>G?'knobbyMe1':'knobbyMe';
+const F0=window.fetch.bind(window);
+window.fetch=(u,o)=>{if(G&&typeof u=='string'&&/^\/(state|act|chart|plane)(\?|$)/.test(u))u+=(u.indexOf('?')<0?'?':'&')+'g=1';return F0(u,o);};
+function setGame(g){G=g?1:0;SS('knobbyGame',G);me=parseInt(LS(MEK(),'-1'));}
+function pickGame(g){if(g==G)return;closeS();setGame(g);S=null;PC=null;draft=null;SW=null;GW=-1;busy=false;load();if(tab=='tools')chart();}
+function gameB(on){if(!on&&!confirm('Turn Game B off? Game B ends and everyone goes back to Game A.'))return;act('two='+(on?1:0));}
 /* this phone's table view: 'std' standard, 'me' from my seat (turned round when
    my seat is on the top row; end seats stay standard), 'flip' turned round by hand */
 let rot=LS('knobbyRot','std');
-let me=parseInt(LS('knobbyMe','-1')),tab=LS('knobbyTab',LS('knobbyView','table')),S=null,busy=false,open=-1,kind='',LI=null,PC=null;
+let me=parseInt(LS(MEK(),'-1')),tab=LS('knobbyTab',LS('knobbyView','table')),S=null,busy=false,open=-1,kind='',LI=null,PC=null;
 let GR='',draft=null,mana=JSON.parse(LS('knobbyMana','[0,0,0,0,0,0]'));
 let GM=0,GA=1,GW=-1,DS=null,HU=200,SH=0;
 const $=id=>document.getElementById(id);
@@ -196,7 +211,7 @@ function setTab(t){tab=t;SS('knobbyTab',t);window.scrollTo(0,0);
 /* ---------- Table ---------- */
 function stripTx(){const a=S.active>=0&&S.players[S.active]?esc(S.players[S.active].name):'';
  return S.turn>0?`<span>${a?'<b>'+a+'</b>: '+fmt(S.this_ms):''}</span><b>${S.paused?'⏸ ':''}Turn ${S.turn}: ${fmt(a?S.round_ms:S.this_ms)}</b><span>Total: ${fmt(S.game_ms)}</span>`:'<span style="opacity:.6">Timer off</span>';}
-function setMe(i){me=i;SS('knobbyMe',me);if(S)draw();}
+function setMe(i){me=i;SS(MEK(),me);if(S)draw();}
 /* picking "This is me": ask how this phone shows the table (not for an end seat) */
 function iAm(i){setMe(i);if(!(i>=0&&S&&S.players.length>1))return;const r=LY(S.players.length)[i];if(!r||r[3]>=240)return;
  open=-1;kind='r';showS(`<div class="row" style="justify-content:space-between"><b style="font-size:18px">Table view</b><button onclick="closeS()">Close</button></div>
@@ -337,6 +352,9 @@ function drawSetup(){if(!draft)draft={np:S.np,track:S.track,life:S.life0};const 
  <div class="row"><span class="lbl">Random first player each new game</span><button class="${S.rf?'sel':''}" onclick="act('opt=rf&v=${S.rf?0:1}')">${S.rf?'On':'Off'}</button></div>
  <div class="row"><span class="lbl">Planechase (on the Table tab)</span><button class="${S.pce?'sel':''}" onclick="act('opt=pc&v=${S.pce?0:1}')">${S.pce?'On':'Off'}</button></div>
  ${oddRow(S.players.length)}</div>
+ <div class="sec"><h3>Two games</h3>
+ <div class="row"><span class="lbl">Second game (Game B)</span><button class="${S.two?'sel':''}" onclick="gameB(${S.two?0:1})">${S.two?'On':'Off'}</button></div>
+ <p class="hint" style="text-align:left;margin:4px 0 0">For when the group splits into two tables. Each phone picks Game A or Game B at the top of the page. Each game has its own setup and options; saved names, stats and colours are shared. Game B starts with Game A's setup.</p></div>
  ${dispHTML()}<div class="sec"><h3>Player stats</h3>`;
  if(LI&&LI.stats.length)h+='<table><tr><th>Name</th><th>Won</th><th>Out</th><th>Scooped</th></tr>'+LI.stats.map(s=>`<tr><td>${esc(s[0])}</td><td>${s[1]}</td><td>${s[2]}</td><td>${s[3]}</td></tr>`).join('')+'</table>';
  else h+='<p class="hint" style="text-align:left">No results saved yet. Mark a winner under Game → Results.</p>';
@@ -563,6 +581,7 @@ function delColor(i,k){if(!confirm('Delete this colour? Players using it go back
 
 /* ---------- main loop ---------- */
 function draw(){if(S.active!==GWA){GWA=S.active;GW=-1;}   /* the turn moved: Group life change follows it */
+ $('gsw').innerHTML=S.two?['A','B'].map((x,k)=>`<button class="${G==k?'on':''}" onclick="pickGame(${k})">Game ${x}</button>`).join(''):'';
  document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==tab));
  ['table','me','game','tools','setup'].forEach(t=>$('p-'+t).style.display=t==tab?'block':'none');
  $('p-turn').style.display=(tab=='table'||tab=='me')?'block':'none';
@@ -570,7 +589,10 @@ function draw(){if(S.active!==GWA){GWA=S.active;GW=-1;}   /* the turn moved: Gro
  $('pz').textContent=S.paused?'Resume':'Pause';$('trk').textContent='Turn Tracker: '+(S.tracker?'ON':'OFF');
  if(tab=='table')drawTable();else if(tab=='me')drawMe();else if(tab=='game')drawGame();else if(tab=='setup')drawSetup();
  if(open>=0&&kind=='p')sheet(open,true);if(kind=='w')seatWiz(true);}
-function load(){if(busy)return;busy=true;fetch('/state').then(r=>r.json()).then(s=>{busy=false;S=s;if(me>=S.players.length)me=-1;
+function load(){if(busy)return;busy=true;const g0=G;fetch('/state').then(r=>r.json()).then(s=>{busy=false;
+ if(G!=g0)return;                     /* switched games while this was on its way */
+ if(s.g!=G)setGame(s.g);              /* Game B was turned off: back to A */
+ S=s;if(me>=S.players.length)me=-1;
  const a=document.activeElement;if(a&&a.tagName=='INPUT')return;draw();}).catch(()=>{busy=false;});}
 function chart(){Promise.all([fetch('/chart').then(r=>r.json()),fetch('/state').then(r=>r.json())]).then(([c,s])=>{
  const cv=$('cv'),x=cv.getContext('2d'),W=cv.width,H=cv.height,N=40,n=s.players.length;let span=60000;

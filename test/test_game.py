@@ -675,6 +675,164 @@ def version_compare(h):
     assert vc("1.0.0", "v1.0.0") == 0 and vc("0.1.0", "0.1.1") == -1
 
 
+# ---------- two games on one board ----------
+def sb(h):
+    return json.loads(h.get("/state?g=1")[1])
+
+
+def bact(h, q):
+    return h.act("g=1&" + q)
+
+
+@test
+def two_games_off_by_default(h):
+    st = h.state()
+    assert st["two"] is False and st["g"] == 0
+    bact(h, "p=0&d=-5")                  # B is off: goes to game A
+    assert lives(h)[0] == 35 and sb(h)["g"] == 0
+
+
+@test
+def two_games_are_separate(h):
+    h.act("newgame=1&np=5&life=30")
+    h.act("opt=os&v=2")
+    h.act("p=0&name=Ann")
+    h.act("p=0&d=-4")
+    h.act("two=1")
+    b = sb(h)
+    assert b["two"] is True and b["g"] == 1
+    assert len(b["players"]) == 5 and b["life0"] == 30 and b["odd"] == 2   # starts with A's setup
+    assert [p["life"] for p in b["players"]] == [30] * 5                # but a fresh game
+    assert b["players"][0]["name"] == "P1"
+    bact(h, "newgame=1&np=6&life=20")
+    bact(h, "opt=os&v=1")
+    bact(h, "opt=ae&v=0")
+    bact(h, "p=2&d=-7")
+    bact(h, "p=1&name=Bob")
+    a, b = h.state(), sb(h)
+    assert len(a["players"]) == 5 and a["life0"] == 30 and a["odd"] == 2 and a["ae"] == 1
+    assert [p["life"] for p in a["players"]] == [26, 30, 30, 30, 30]
+    assert len(b["players"]) == 6 and b["life0"] == 20 and b["odd"] == 1 and b["ae"] == 0
+    assert [p["life"] for p in b["players"]] == [20, 20, 13, 20, 20, 20]
+    assert a["players"][1]["name"] == "P2" and b["players"][1]["name"] == "Bob"
+    bact(h, "undo=1")                    # undo is per game
+    assert sb(h)["players"][2]["life"] == 20 and lives(h)[0] == 26
+
+
+@test
+def two_games_clocks_are_separate(h):
+    h.act("two=1")
+    h.act("timer=start")
+    h.tick(60000)
+    bact(h, "timer=start")
+    h.tick(30000)
+    assert h.state()["game_ms"] == 90000 and sb(h)["game_ms"] == 30000
+    bact(h, "timer=pause")
+    h.tick(10000)
+    assert h.state()["game_ms"] == 100000 and sb(h)["game_ms"] == 30000
+
+
+@test
+def two_games_survive_restart(h):
+    h.act("p=0&name=Ann")
+    h.act("p=0&d=-3")
+    h.act("two=1")
+    bact(h, "newgame=1&np=6&life=25")
+    bact(h, "opt=clock&v=3")
+    bact(h, "p=0&name=Cat")
+    bact(h, "p=0&ck=0&cmdr=Atraxa")
+    bact(h, "monarch=3")
+    bact(h, "timer=start")
+    h.tick(1000)
+    bact(h, "p=4&d=-6")
+    h.tick(20000)
+    assert h.get("/_reboot")[1] == "ok"
+    a, b = h.state(), sb(h)
+    assert b["two"] is True and b["g"] == 1
+    assert a["players"][0]["name"] == "Ann" and a["players"][0]["life"] == 37 and len(a["players"]) == 4
+    assert len(b["players"]) == 6 and b["life0"] == 25 and b["clki"] == 3
+    assert b["players"][0]["name"] == "Cat" and b["players"][0]["cm"][0] == "Atraxa"
+    assert b["players"][4]["life"] == 19 and b["monarch"] == 3
+    assert b["game_ms"] == 21000         # the clock picks up where it stopped
+    bact(h, "undo=1")                    # B's log came back too
+    assert sb(h)["players"][4]["life"] == 25
+
+
+@test
+def two_games_off_and_on(h):
+    h.act("two=1")
+    bact(h, "p=0&d=-9")
+    h.act("two=0")
+    assert h.state()["two"] is False
+    bact(h, "p=0&d=-1")                  # off: goes to A
+    assert lives(h)[0] == 39
+    assert h.get("/_reboot")[1] == "ok"
+    assert h.state()["two"] is False
+    h.act("two=1")                       # on again: a fresh game B
+    assert sb(h)["players"][0]["life"] == 40
+
+
+@test
+def two_games_share_names_stats_colours(h):
+    h.act("two=1")
+    h.act("p=0&name=Ann")
+    bact(h, "p=2&name=Ann")              # Ann plays at both tables over a night
+    bact(h, "p=1&name=Dee")
+    bact(h, "p=2&result=3")              # a win at table B counts in the shared stats
+    lists = h.j("/lists")
+    assert "Ann" in lists["names"] and "Dee" in lists["names"]
+    assert any(s[0] == "Ann" and s[1] == 1 for s in lists["stats"])
+    assert h.text("renname=Ann&to=Anne") == "ok"   # renaming follows the seats in both games
+    assert h.state()["players"][0]["name"] == "Anne" and sb(h)["players"][2]["name"] == "Anne"
+    assert h.text("p=0&newcolor=100&shade=0") == "ok"
+    made = len(h.j("/lists")["pal"]) - 1
+    bact(h, "p=1&color=%d" % made)
+    assert sb(h)["players"][1]["ci"] == made
+    assert h.text("delcolor=%d" % made) == "ok"    # deleting a colour fixes both games
+    assert h.state()["players"][0]["ci"] == -1 and sb(h)["players"][1]["ci"] == -1   # back to seat colours
+
+
+@test
+def game_b_save_fits_when_full(h):
+    long = "Abcdefghijklmno"                       # 15 characters, the most
+    cm = "Commander name that is quite long xx"   # long commander names
+    h.act("two=1")
+    bact(h, "newgame=1&np=10&life=40")
+    bact(h, "opt=pc&v=1")
+    for p in range(10):
+        bact(h, "p=%d&name=%s%d" % (p, long[:13], p))
+        bact(h, "p=%d&ck=0&cmdr=%s" % (p, urllib.parse.quote(cm)))
+        bact(h, "partner=%d&on=1" % p)
+        bact(h, "p=%d&ck=1&cmdr=%s" % (p, urllib.parse.quote(cm)))
+        for c in range(14):
+            bact(h, "p=%d&c=%d&d=3" % (p, c))
+        bact(h, "p=%d&team=%d" % (p, p % 4 + 1))
+    for k in range(4):
+        bact(h, "cname=%d&name=Custom%d" % (k, k))
+    for s in range(10):
+        for t in range(10):
+            if s != t:
+                bact(h, "t=%d&s=%d&d=-1" % (t, s))
+                bact(h, "t=%d&s=%d&pt=1&d=-1" % (t, s))
+    h.get("/act?g=1&plane=new")
+    bact(h, "timer=start")
+    for i in range(300):                 # a full life log
+        h.tick(700)
+        bact(h, "p=%d&d=%d" % (i % 10, -1 if i % 3 else 2))
+    size = int(h.get("/_packsize")[1])
+    print("      game B packed save, everything full: %d bytes (limit 1536)" % size)
+    assert 0 < size <= 1536
+    before = sb(h)
+    assert h.get("/_reboot")[1] == "ok"
+    after = sb(h)
+    for k in ("np", "life0", "monarch", "cn", "pce"):
+        assert before[k] == after[k], k
+    for p0, p1 in zip(before["players"], after["players"]):
+        for k in ("name", "life", "c", "cm", "team", "cmd", "pt"):
+            assert p0[k] == p1[k], (k, p0[k], p1[k])
+    assert len(h.j("/chart?g=1")["ev"]) <= 64      # B keeps its newest life changes over a restart
+
+
 def main():
     failed = 0
     for t in tests:

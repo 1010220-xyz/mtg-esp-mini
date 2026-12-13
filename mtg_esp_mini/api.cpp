@@ -100,6 +100,14 @@ static void state_json(std::string &j)
     j.reserve(6000);
     j = "{";
     key(j, "turn", true); add_int(j, gs.turn);
+    key(j, "g"); add_int(j, game_selected());       /* the game this answer is for */
+    key(j, "two"); add_bool(j, game_b_on());
+    if (game_b_on()) {                              /* the other game's player count (hotspot warning) */
+        int me_g = game_selected();
+        game_select(1 - me_g);
+        key(j, "npo"); add_int(j, game_players());
+        game_select(me_g);
+    }
     key(j, "active"); add_int(j, gs.active);
     key(j, "this_ms"); add_uint(j, this_turn_ms());
     key(j, "game_ms"); add_uint(j, game_ms());
@@ -347,6 +355,8 @@ static int act(const api_args_t &a, std::string &body, std::string &type)
         set_team(p, num(a, "team"));
 
     /* ---- game options ---- */
+    } else if (has(a, "two")) {                       /* second game (B) on / off */
+        game_b_enable(num(a, "two") != 0);
     } else if (has(a, "opt")) {
         std::string o = str(a, "opt");
         int v = num(a, "v");
@@ -388,7 +398,22 @@ static int act(const api_args_t &a, std::string &body, std::string &type)
     return 200;
 }
 
+static int api_route(const std::string &path, const api_args_t &args, std::string &body, std::string &type);
+
+/* Each request says which game it is for (g=0 A, g=1 B; none = A). The
+   game is selected for the request only, so between requests (saving,
+   the BOOT status line) game A is selected. */
 int api_handle(const std::string &path, const api_args_t &args, std::string &body, std::string &type)
+{
+    int g = has(args, "g") ? num(args, "g") : 0;
+    if (g != 1 || !game_b_on()) g = 0;
+    game_select(g);
+    int code = api_route(path, args, body, type);
+    game_select(0);
+    return code;
+}
+
+static int api_route(const std::string &path, const api_args_t &args, std::string &body, std::string &type)
 {
     type = "application/json";
     if (path == "/state") { state_json(body); return 200; }

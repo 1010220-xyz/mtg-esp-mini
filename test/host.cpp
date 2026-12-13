@@ -8,6 +8,7 @@
      /_setver?v=X    the firmware version the page sees
      /_sethome?ip=X&ssid=Y   pretend the board is on home Wi-Fi (no ip: not)
      /_vcmp?a=X&b=Y  version_cmp(X, Y)
+     /_packsize      game B's packed save size in bytes (0 = didn't fit)
      /              the phone page */
 #include "../mtg_esp_mini/game.h"
 #include "../mtg_esp_mini/api.h"
@@ -92,15 +93,35 @@ int main()
         if (path == "/_setver") { fw_version = args[0].second; reply(200, "text/plain", "ok"); continue; }
         if (path == "/_vcmp") { char b[8]; snprintf(b, sizeof(b), "%d", version_cmp(args[0].second.c_str(), args[1].second.c_str())); reply(200, "text/plain", b); continue; }
         if (path == "/_seed") { rnd_state = (uint32_t)atol(args[0].second.c_str()); reply(200, "text/plain", "ok"); continue; }
-        if (path == "/_reboot") {
+        if (path == "/_packsize") {
+            static uint8_t pk[GAME_PACK_MAX];
+            char b[16];
+            game_select(1);
+            snprintf(b, sizeof(b), "%u", (unsigned)game_pack(pk, sizeof(pk)));
+            game_select(0);
+            reply(200, "text/plain", b);
+            continue;
+        }
+        if (path == "/_reboot") {                  /* the same steps as the board's save / load */
             static game_t img;
             static settings_t s;
+            static game_opts_t ob;
+            static uint8_t pk[GAME_PACK_MAX];
+            game_select(0);
             game_save_image(&img);
             memcpy(&s, &cfg, sizeof(s));
+            game_b_opts_image(&ob);
+            game_select(1);
+            uint32_t pn = game_pack(pk, sizeof(pk));
+            game_select(0);
             game_defaults();                       /* memory gone */
             fake_ms = 500;                         /* clock starts over */
-            bool ok = game_settings_load(&s, sizeof(s)) && game_load(&img, sizeof(img));
+            bool ok = game_settings_load(&s, sizeof(s)) && game_b_opts_load(&ob, sizeof(ob)) && game_load(&img, sizeof(img));
+            game_select(1);
+            if (!pn || !game_unpack(pk, pn)) ok = false;
+            game_select(0);
             game_dirty = settings_dirty = false;
+            game_dirty_mask = 0;
             reply(200, "text/plain", ok ? "ok" : "fail");
             continue;
         }
