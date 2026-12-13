@@ -256,6 +256,47 @@ def main():
             tab("me")
             pg.locator("#mev button").first.click()     # pick seat 1
             pg.wait_for_selector("#mev .card")
+
+            # Picking a top-row seat asks how this phone shows the table
+            pg.wait_for_selector("#sh:has-text('Table view')")
+            shot("4a-rotate-ask")
+            pg.click("#sh button:has-text('My side')")
+            assert not pg.locator("#sheet").is_visible()
+            assert pg.evaluate("rot") == "me" and pg.evaluate("localStorage.getItem('knobbyRot')") == "me"
+            tab("table")
+            def box(k): return pg.locator("#tbl .t").nth(k).bounding_box()
+            # 4 seats turned round: seat 1 (mine) bottom right, seat 3 top left, still clockwise
+            assert box(0)["y"] > box(2)["y"] and box(0)["x"] > box(2)["x"] and box(1)["y"] > box(3)["y"], (box(0), box(2))
+            assert "Your side" in pg.inner_text("#rotb")
+            st = pg.locator("#strip").bounding_box()
+            assert box(2)["y"] < st["y"] < box(0)["y"]
+            shot("4b-rotated")
+            side(0, "left")                             # taps still land on the right seat
+            assert json.loads(get("/state"))["players"][0]["life"] == 39
+            side(0, "right")
+            assert json.loads(get("/state"))["players"][0]["life"] == 40
+            pg.click("#rotb button")                    # Rotate table: back to standard
+            pg.wait_for_timeout(200)
+            assert pg.evaluate("rot") == "std" and box(0)["y"] < box(2)["y"] and "Standard" in pg.inner_text("#rotb")
+            pg.click("#rotb button")                    # and turned round by hand
+            pg.wait_for_timeout(200)
+            assert pg.evaluate("rot") == "flip" and box(0)["y"] > box(2)["y"] and "Turned round" in pg.inner_text("#rotb")
+            # "My side": a bottom-row seat or an end seat stays standard; by hand turns any table
+            assert pg.evaluate("""()=>{const m=me,r=rot,o=[];rot='me';
+              me=2;o.push(rotOn(LY(4),4));me=0;o.push(rotOn(LY(4),4));
+              S.odd=0;me=2;o.push(rotOn(LY(5),5));S.odd=1;me=4;o.push(rotOn(LY(5),5));me=0;o.push(rotOn(LY(5),5));
+              rot='flip';me=2;S.odd=0;o.push(rotOn(LY(5),5));o.push(rotOn(LY(1),1));S.odd=0;me=m;rot=r;return o}""") \
+                == [False, True, False, False, True, True, False]
+            # end seats are never asked; "This is me" on a sheet asks too
+            assert pg.evaluate("(S.odd=0,LY(5)[2][3])") == 240
+            pg.evaluate("setRot('std')")
+            pg.locator("#tbl .t").nth(1).locator(".l").click()
+            pg.click("#sh button:has-text('This is me')")
+            pg.wait_for_selector("#sh:has-text('Table view')")
+            pg.click("#sh button:has-text('Standard')")
+            assert pg.evaluate("rot") == "std" and pg.evaluate("me") == 1 and box(1)["y"] < box(2)["y"]
+            pg.evaluate("setMe(0)")
+            tab("me")
             pg.click("#mev .pmrow button:has-text('+5')")
             pg.wait_for_timeout(300)
             shot("4-me")
@@ -494,6 +535,7 @@ def main():
             tab("me")
             pg.evaluate("setMe(-1)")
             pg.click("#mev button:text-is('Alice')")
+            pg.click("#sh button:has-text('Standard')")      # the table-view question
             pg.click("#mev button:has-text('Move to another seat')")
             seat(3).click()                     # an empty seat
             pg.wait_for_timeout(700)

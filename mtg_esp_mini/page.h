@@ -37,6 +37,7 @@ nav button.on{background:#2e6b8a}
 @keyframes fl{to{opacity:0}}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:6px;background:#15151f;border:2px solid #333;padding:0 8px;font-size:13px;white-space:nowrap}
 .bar b{font-size:15px}#strip{position:absolute;left:0}
+#rotb{display:flex;align-items:center;justify-content:center;gap:10px;margin:2px 8px;font-size:13px;opacity:.85}#rotb button{padding:6px 12px;font-size:14px}
 #mev{margin:6px 8px}#mev .bar{height:36px;margin-top:8px;border-radius:10px}
 .card{border-radius:16px;padding:10px 10px 12px;text-align:center}.card.out{opacity:.45}
 .card .nm{font-size:20px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -85,7 +86,7 @@ canvas{width:100%;background:#0b0b16;border-radius:8px}
 <header><b>MTG-ESP Mini</b><a href="/wifi">Wi-Fi</a></header>
 <nav id="nav"><button data-t="table">Table</button><button data-t="me">Me</button><button data-t="game">Game</button><button data-t="tools">Tools</button><button data-t="setup">Setup</button></nav>
 
-<div id="p-table"><div id="tbl"></div><p class="hint">Tap left of a life total for −1, right of it for +1. Tap the number for damage, counters, name, colour and result. Tap the timer bar to pass the turn.</p></div>
+<div id="p-table"><div id="tbl"></div><div id="rotb"></div><p class="hint">Tap left of a life total for −1, right of it for +1. Tap the number for damage, counters, name, colour and result. Tap the timer bar to pass the turn.</p></div>
 <div id="p-me"><div id="mev"></div></div>
 
 <div id="p-turn" class="sec"><h3>Turn</h3>
@@ -162,6 +163,9 @@ function apWarn(n){if(n<=APMAX)return '';const ip=DS&&DS.ip;
  if(ip)return box(`The board's own hotspot takes ${APMAX} phones at most. This board is on home Wi-Fi, so with ${n} players have everyone join <b>${esc(DS.home||'your home Wi-Fi')}</b> and open <b>http://${esc(ip)}</b>${DS.mdns?` (or http://${esc(DS.mdns)}.local)`:''}.`);
  return box(`The board's own hotspot takes ${APMAX} phones at most. For ${n} players, connect the board to your home Wi-Fi first (<a href="/wifi" style="color:#ffd54f">Wi-Fi</a>, top right), then everyone joins that network and opens the board's address (shown on Setup → Device). You can still start the game now.`);}
 const LS=(k,d)=>{try{return localStorage.getItem(k)??d}catch(e){return d}},SS=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+/* this phone's table view: 'std' standard, 'me' from my seat (turned round when
+   my seat is on the top row; end seats stay standard), 'flip' turned round by hand */
+let rot=LS('knobbyRot','std');
 let me=parseInt(LS('knobbyMe','-1')),tab=LS('knobbyTab',LS('knobbyView','table')),S=null,busy=false,open=-1,kind='',LI=null,PC=null;
 let GR='',draft=null,mana=JSON.parse(LS('knobbyMana','[0,0,0,0,0,0]'));
 let GM=0,GA=1,GW=-1,DS=null,HU=200,SH=0;
@@ -193,6 +197,17 @@ function setTab(t){tab=t;SS('knobbyTab',t);window.scrollTo(0,0);
 function stripTx(){const a=S.active>=0&&S.players[S.active]?esc(S.players[S.active].name):'';
  return S.turn>0?`<span>${a?'<b>'+a+'</b>: '+fmt(S.this_ms):''}</span><b>${S.paused?'⏸ ':''}Turn ${S.turn}: ${fmt(a?S.round_ms:S.this_ms)}</b><span>Total: ${fmt(S.game_ms)}</span>`:'<span style="opacity:.6">Timer off</span>';}
 function setMe(i){me=i;SS('knobbyMe',me);if(S)draw();}
+/* picking "This is me": ask how this phone shows the table (not for an end seat) */
+function iAm(i){setMe(i);if(!(i>=0&&S&&S.players.length>1))return;const r=LY(S.players.length)[i];if(!r||r[3]>=240)return;
+ open=-1;kind='r';showS(`<div class="row" style="justify-content:space-between"><b style="font-size:18px">Table view</b><button onclick="closeS()">Close</button></div>
+ <p>Show the Table tab from your side of the table (your seat at the bottom, nearest you), or keep the standard view with seat 1 top left?</p>
+ <p class="hint">Only this phone changes. You can switch any time with Rotate table under the table.</p>
+ <div class="row"><button class="go" onclick="setRot('me');closeS()">My side</button><button onclick="setRot('std');closeS()">Standard</button></div>`);}
+function setRot(v){rot=v;SS('knobbyRot',v);if(S)draw();}
+/* is this phone's table turned round? */
+function rotOn(lay,n){if(n<2)return false;if(rot=='flip')return true;
+ if(rot=='me'&&me>=0&&me<n){const r=lay[me];return !!r&&r[3]<240&&r[1]<120;}return false;}
+function rotTap(){const n=S.players.length;setRot(rotOn(LY(n),n)?'std':'flip');}
 function badges(i,p){let b=cBadges(p);if(p.up>0)b.unshift('Undercity: pick a room');else if(p.uc)b.unshift('Undercity: '+UR[p.uc]);
  if(S.monarch==i)b.unshift('♛ Monarch');if(S.initiative==i)b.unshift('Initiative');if(p.r)b.unshift(RN[p.r]);return b;}
 function tileHTML(i,p){let b=cBadges(p);if(p.up>0)b.unshift('UC: pick!');else if(p.uc)b.unshift('UC: '+US[p.uc]);
@@ -209,7 +224,10 @@ function tileTap(e,i){const t=e.currentTarget,l=t.querySelector('.l');if(!l)retu
  const f=document.createElement('div');f.className='fl';
  f.style.cssText=d<0?`left:0;width:${lr.left-tr.left}px`:`right:0;width:${tr.right-lr.right}px`;t.appendChild(f);
  act('p='+i+'&d='+d);}
-function drawTable(){const n=S.players.length,lay=LY(n),tb=$('tbl');
+function drawTable(){const n=S.players.length,tb=$('tbl'),fl=rotOn(LY(n),n);
+ /* turned round: every seat moves to the opposite side (180 degrees), text stays upright, still clockwise */
+ const lay=fl?LY(n).map(r=>[320-r[0]-r[2],r[3]>=240?0:120-r[1],r[2],r[3]]):LY(n);
+ $('rotb').innerHTML=n>1?`<span>${fl?(rot=='me'?'Your side':'Turned round'):'Standard view'}</span><button onclick="rotTap()">⟲ Rotate table</button>`:'';
  const W=tb.clientWidth,H=Math.round(Math.min(W*0.9,innerHeight*0.6)),ST=n>1?36:0;tb.style.height=H+'px';
  let h='',sl=0,sr=W;lay.forEach(r=>{if(r[3]>=240&&n>1){if(r[0]==0)sl=Math.max(sl,r[2]*W/320);else sr=Math.min(sr,r[0]*W/320);}});
  for(let i=0;i<n;i++){const r=lay[i],p=S.players[i];let x=r[0]*W/320,w=r[2]*W/320,y,hh;
@@ -222,7 +240,7 @@ function drawTable(){const n=S.players.length,lay=LY(n),tb=$('tbl');
 /* ---------- Me ---------- */
 function drawMe(){const n=S.players.length,m=$('mev');
  if(!(me>=0&&me<n)){m.innerHTML='<div class="sec" style="margin:0"><h3>Which seat is yours?</h3><div class="row">'+
-  S.players.map((p,i)=>pb(i,p,0,'setMe('+i+')')).join('')+'</div></div>';return;}
+  S.players.map((p,i)=>pb(i,p,0,'iAm('+i+')')).join('')+'</div></div>';return;}
  const p=S.players[me],mine=S.active==me&&S.turn>0;
  let t='';if(S.tracker&&S.turn>0)t=S.clock>0?'Clock '+fmt(Math.max(0,S.clock*60000-p.t)):'My time '+fmt(p.t);
  let h=`<div class="card${p.out?' out':''}" style="background:${p.color};color:${p.text}">
@@ -443,7 +461,7 @@ function sheet(i,keep){if(!S||!S.players[i])return;open=i;kind='p';const p=S.pla
  let h=`<div class="row" style="justify-content:space-between"><b style="font-size:18px">${esc(p.name)}${p.out?' (out)':''}</b><button onclick="closeS()">Close</button></div>
  <div class="row" style="justify-content:center;font-size:40px;font-weight:800">${p.life}</div>
  <div class="row" style="justify-content:center"><button onclick="act('p=${i}&d=-5')">−5</button><button onclick="act('p=${i}&d=-1')">−1</button><button onclick="act('p=${i}&d=1')">+1</button><button onclick="act('p=${i}&d=5')">+5</button></div>
- <div class="row"><button onclick="setMe(me==${i}?-1:${i})">${i==me?'★ This is me (tap to clear)':'This is me'}</button>
+ <div class="row"><button onclick="${i==me?'setMe(-1)':'iAm('+i+')'}">${i==me?'★ This is me (tap to clear)':'This is me'}</button>
  <button onclick="act('partner=${i}&on=${p.pt?0:1}')">Partner: ${p.pt?'On':'Off'}</button></div>
  <div class="row"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Commander: ${cmdrs(p).length?cmdrLinks(p):'<span style="opacity:.6">not set</span>'}</span><button onclick="cmdrSheet(${i})">${cmdrs(p).length?'Change':'Set'}</button></div>
  <div class="row"><button onclick="nameSheet(${i})">Rename</button><button onclick="colorSheet(${i})"><span class="sw" style="display:inline-block;width:14px;height:14px;background:${p.color};vertical-align:-2px;border-width:1px"></span> Colour</button>

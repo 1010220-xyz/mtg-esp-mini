@@ -178,7 +178,7 @@ tag is the same number with a v (`v0.1.04`).
     Results, or a seat's sheet) shows "Mark NAME as Won? (now: ...)";
     Cancel changes nothing. Tapping the result already set does nothing;
     Clear / None doesn't ask (it can be set again). Page only (`setRes`).
-- 0.1.10: not built yet (current `main`). Name on home Wi-Fi, board
+- 0.1.10: tagged v0.1.10 (commit 359f1a4). Name on home Wi-Fi, board
   code only (`mtg_esp_mini.ino`); saved data kept.
   - Default name is now `magic` (http://magic.local), was
     `mtg-mini-xxxx` from the chip ID. Hotspot name unchanged.
@@ -195,6 +195,25 @@ tag is the same number with a v (`v0.1.04`).
     http://magic-2.local` (checked every 2 s while on home Wi-Fi).
   - Not compiled yet: first build confirms `mdns_hostname_get` links
     with core 3.3.13.
+- 0.1.11: not built yet (current `main`). Page only; saved games and
+  settings are kept (nothing new saved on the board).
+  - Table view per phone: each phone can show the Table tab from its
+    player's side. Picking "This is me" (Me tab or a seat's sheet) asks
+    "My side" or "Standard", except for an end seat (full-height seat at
+    the left/right end with an odd count), which stays standard. "My side"
+    turns the table round (180°) only when this phone's seat is on the top
+    row; it follows the player after a seat move. Under the table:
+    "Rotate table" toggles turned round / standard by hand, on any table,
+    with a label (Standard view / Your side / Turned round). Saved on the
+    phone only (`localStorage` `knobbyRot`: std / me / flip), so every
+    phone can differ. Other seat maps (seating screen, Move to another
+    seat) stay standard.
+  - Code: `iAm`, `setRot`, `rotOn`, `rotTap`; `drawTable` mirrors each
+    seat `[320-x-w, 120-y, w, h]` (end seats keep y=0), so taps, the turn
+    strip and clockwise order still work.
+  - Tested in `test/test_page.py` (question shown, My side / Standard,
+    seats and strip in the right places, −1/+1 taps on a turned table,
+    Rotate table both ways, bottom-row / end-seat / 1-player cases).
 
 ## Next steps
 
@@ -259,7 +278,8 @@ API code, with address/undefined-behaviour checks):
   seat order 1 top left then clockwise for 1 to 10 players; every odd-seat
   choice for 3/5/7/9 (no overlaps, fills the table, clockwise), Left end
   and Top side on the Table with the turn strip beside the end seat;
-  results ask first (Cancel keeps it, OK sets it, same result asks nothing); every update
+  results ask first (Cancel keeps it, OK sets it, same result asks nothing); table view per
+  phone (My side / Standard question, Rotate table, taps on a turned table); every update
   path with GitHub and the board faked (board pull, too big, low memory,
   phone download, no release yet, file picker). Fake board answers via
   `test/serve.py` `/_otacheck?<json>`.
