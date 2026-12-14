@@ -42,6 +42,22 @@ Up to 10 phones can be on the hotspot at once. Each player can pick their
 seat on the **Me** tab. The game is saved within 2 seconds of every
 change and comes back after a power cut.
 
+### Someone joins mid-game
+
+**Game → + Add a player** (also under Setup → Seats). Tap where they sit on
+the table picture, type or pick their name, set their life (starting life
+to begin with) and tap **Add player**. Everyone from that seat on moves one
+seat along with their life, damage and counters, and the turn order takes
+the new player in. Up to 10 players.
+
+### Table ends
+
+Setup → Game options (and the seating screen) → **Table ends**: No ends,
+Left end, Right end or Both ends, for any number of players from 3 (Both
+ends from 4). When the two long sides don't have the same number of seats,
+**Extra seat** picks Top side or Bottom side. Odd and even player counts
+each remember their own choice.
+
 ### Two games on one board
 
 When the group splits into two tables, one board can run both games.

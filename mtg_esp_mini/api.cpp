@@ -129,6 +129,7 @@ static void state_json(std::string &j)
     key(j, "rf"); add_int(j, cfg.random_first);
     key(j, "pce"); add_int(j, cfg.planechase);
     key(j, "odd"); add_int(j, cfg.odd_seat);
+    key(j, "even"); add_int(j, cfg.even_seat);
     key(j, "players"); j += '[';
     for (i = 0; i < n; i++) {
         uint32_t bg = seat_color(i);
@@ -347,6 +348,13 @@ static int act(const api_args_t &a, std::string &body, std::string &type)
         set_day_night(num(a, "dn"));
     } else if (has(a, "undo")) {
         undo_last_life();
+    } else if (has(a, "addseat")) {              /* a player joins mid-game at this seat (name optional) */
+        int at = num(a, "addseat");
+        if (at < 0 || at > n) at = n;
+        if (insert_seat(at, has(a, "life") ? num(a, "life") : cfg.start_life)) {
+            std::string nm = clean_name(str(a, "name"));
+            if (!nm.empty()) rename_seat(at, nm.c_str());
+        }
     } else if (has(a, "swap") && has(a, "with")) {   /* a player moves seats, with everything */
         swap_seats(num(a, "swap"), num(a, "with"));
 
@@ -374,7 +382,8 @@ static int act(const api_args_t &a, std::string &body, std::string &type)
         else if (o == "ae") cfg.auto_eliminate = v ? 1 : 0;
         else if (o == "rf") cfg.random_first = v ? 1 : 0;
         else if (o == "pc") cfg.planechase = v ? 1 : 0;
-        else if (o == "os" && v >= 0 && v <= 3) cfg.odd_seat = (uint8_t)v;
+        else if (o == "os" && v >= 0 && v < SEAT_CHOICES) cfg.odd_seat = (uint8_t)v;
+        else if (o == "es" && v >= 0 && v < SEAT_CHOICES) cfg.even_seat = (uint8_t)v;
         settings_dirty = true;
     } else if (has(a, "newgame")) {
         game_new(has(a, "np") ? num(a, "np") : n, has(a, "life") ? num(a, "life") : cfg.start_life);

@@ -320,7 +320,7 @@ tag is the same number with a v (`v0.1.04`).
     address), /game/A, /game/b, plain /, /game/B while off, turned off
     elsewhere → back to A, turning off asks. Not compiled for the board yet.
 
-- 0.1.13: not built yet (current `main`). Saved settings, names, stats and
+- 0.1.13: **released** (v0.1.13, 2026-12-13). Saved settings, names, stats and
   games are kept (commander history is a new key).
   - Turning Game B on (Setup → Two games) now moves this phone to Game B
     and opens "Start Game B": Players (default 4) and Starting life, then
@@ -374,8 +374,66 @@ tag is the same number with a v (`v0.1.04`).
       forget asks / Cancel keeps, typed text kept, none for an empty
       seat).
 
+- 0.1.14: not built yet (current `main`; 0.1.13 is released). Saved
+  settings, names, stats and games are kept (no format change: two spare
+  bytes used).
+  - **Add a player mid-game** (the user's ask: "add a player mid game and
+    select which spot to insert the new player"). Game tab → Players →
+    "+ Add a player" (also Setup → Seats; "Table full" at 10). Sheet (kind
+    'a', `addSheet`, `AP`): a picture of the table with one more seat; tap
+    where the new player sits (starts at the end). Shows "Turn order: after
+    X, before Y", the Table ends rows for the new count, the hotspot
+    warning, a name box (optional, with saved names not at the table),
+    life (starting life, −5/−1/+1/+5), "Add player at seat N". A name
+    already at the table is refused.
+    - Board: `insert_seat(pos, life)` in game.cpp: a fresh seat goes in at
+      the end, then moves down with `swap_seats` one step at a time, so
+      everyone after it moves one seat along with everything (life,
+      counters, commander damage both ways, monarch, initiative, whose
+      turn, round start, the life log and undo, pass undo). The new seat
+      gets a seat colour nobody else has. `/act?addseat=SEAT&life=L&name=N`
+      (name and life optional; SEAT past the end = at the end). Works in
+      game B; the player count is saved like a new game's.
+    - "This is me" now follows the player by name (`meFollow` in draw(),
+      localStorage `knobbyMe`+`N` / `knobbyMe1N`): when someone else adds
+      a player before you, or swaps into your seat, your phone moves with
+      you. (Before, another phone's move left you on the wrong seat.) An
+      empty seat (P1..P10) can't be followed.
+  - **Table ends for any player count** (the user's ask: "on any number
+    of players you can either use the end of the table or not"). Replaces
+    "Odd player sits". Rows "Table ends": No ends / Left end / Right end /
+    Both ends (3+ players; Both from 4), and "Extra seat": Top side /
+    Bottom side when the long sides are uneven. On Setup → Game options,
+    the seating screen and the Add a player sheet.
+    - Saved per game and per parity: odd counts in `cfg.odd_seat` (0..3 as
+      before, new 4/5 = both ends + extra top/bottom), even counts in
+      `cfg.even_seat` (was `spare[0]`; 0 no ends (the default, as before),
+      1 both, 2/3 right end + top/bottom, 4/5 left end + top/bottom). Game
+      B: `game_opts_t.even_seat` (was `spare[0]`). `SEAT_CHOICES` 6;
+      out-of-range saved values read 0. `/act?opt=os|es&v=0..5`, state
+      `odd`, `even`.
+    - Page: `seatOpt`, `seatCode`, `tableRow`, `seatSet`; `LY(n)` keeps the
+      old tables exactly (`L`, left-end mirror, top/bottom rows) and builds
+      the new ones: end seats full height, `E = min(120, 320/(widest side +
+      ends))`. An end is only used when both long sides still get a seat.
+      The turn strip already sat between the two end seats.
+  - Tested: `test_game.py` even_seat_option, add_player_mid_game (turn,
+    monarch, commander damage, poison, team, colours, undo, passing round,
+    empty seats at the front/end, restart, full at 10), add_player_game_b;
+    `test_page.py` every table-ends code for 2-10 players (fills the
+    table, no overlaps, clockwise, ends and extra seat where asked, old
+    tables unchanged), 6 players with both ends on the Table (strip between
+    the ends), right end + bottom, the Add a player sheet (picture, turn
+    order, table ends in the preview, name, life, seat 3, this phone
+    follows Dee, another phone's insert, name refused, Table full).
+
 ## Next steps
 
+000. Build 0.1.14: Game → + Add a player mid-game at seat 2 or 3: lives,
+   commander damage and whose turn stay with each player; phones that
+   picked "This is me" stay on their player. Setup → Table ends → Both
+   ends with 6 players. Unplug and plug back in: the 7th player and the
+   table ends come back.
 00. Build 0.1.13: turn on Two games with a game running in A: the phone
    should move to Game B and ask for players, then seats; Game A keeps
    its game. Commander history: set commanders for a few named players,
@@ -425,7 +483,7 @@ tag is the same number with a v (`v0.1.04`).
 
 On the PC (`test/build.sh` builds `test/mini-host` from the real game and
 API code, with address/undefined-behaviour checks):
-- `test/test_game.py`: 44 rule tests (0.1.13 added 3 commander history tests) (0.1.12 added 7 two-game tests: separate games, clocks,
+- `test/test_game.py`: 47 rule tests (0.1.14 added 3: table ends option, add a player, add in game B) (0.1.13 added 3 commander history tests) (0.1.12 added 7 two-game tests: separate games, clocks,
   restart with game B's packed save, off/on, shared names/stats/colours,
   a full game B still fits; 0.1.07 added rad/speed, custom
   counters, Undercity path, Undercity steal/upkeep/move; 0.1.08
@@ -512,8 +570,10 @@ Wi-Fi (board code):
   tap. BOOT GPIO9: short press prints status (hotspot, Wi-Fi, players,
   free memory, chip temperature, signal); hold 5 s resets Wi-Fi settings.
 
-Seats: seat 1 top left, then clockwise (`L` / `LY` in page.h; odd counts
-can put the extra seat at either end or on either long side; MTG-ESP's layout
+Seats: seat 1 top left, then clockwise (`L` / `LY` in page.h; Table ends
+picks no ends, left, right or both ends, and which long side gets an extra
+seat, for odd and even counts separately; a player can be added mid-game
+at any seat (`insert_seat`); MTG-ESP's layout
 differs because it follows the CrowPanel screen). Turn order follows seat
 numbers. Seats named P1..P8 count as empty. Moving a player
 (`swap_seats`) moves everything; Shuffle seats moves only who sits where

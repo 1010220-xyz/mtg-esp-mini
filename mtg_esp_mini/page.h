@@ -3,7 +3,8 @@
    settings (Setup > Device instead), Interplanar Tunnel picks here,
    seating screen, Undercity, custom counters, card lookup (Scryfall),
    two games on one board (Game A / Game B switch at the top),
-   commander history (Played before, on the Commander screen). */
+   commander history (Played before, on the Commander screen),
+   adding a player mid-game, table ends for any player count. */
 #ifndef MINI_PAGE_H
 #define MINI_PAGE_H
 
@@ -151,18 +152,30 @@ const L={1:[[0,0,320,240]],2:[[0,0,320,120],[0,120,320,120]],3:[[0,0,200,120],[2
 8:[[0,0,80,120],[80,0,80,120],[160,0,80,120],[240,0,80,120],[240,120,80,120],[160,120,80,120],[80,120,80,120],[0,120,80,120]],
 9:[[0,0,64,120],[64,0,64,120],[128,0,64,120],[192,0,64,120],[256,0,64,240],[192,120,64,120],[128,120,64,120],[64,120,64,120],[0,120,64,120]],
 10:[[0,0,64,120],[64,0,64,120],[128,0,64,120],[192,0,64,120],[256,0,64,120],[256,120,64,120],[192,120,64,120],[128,120,64,120],[64,120,64,120],[0,120,64,120]]};
-/* Odd player counts: where the extra seat goes (Setup / seating screen,
-   saved on the board as "odd"): 0 right end (L above), 1 left end,
-   2 one more along the top, 3 one more along the bottom. Seat 1 stays
-   the top row's first seat, then clockwise. */
-const ODN=['Right end','Left end','Top side','Bottom side'];
-function row(m,y,rev){const a=[];for(let i=0;i<m;i++){const x=Math.round(i*320/m);a.push([x,y,Math.round((i+1)*320/m)-x,120]);}return rev?a.reverse():a;}
-function LY(n){n=Math.min(Math.max(n,1),LMAX);const o=(S&&S.odd)|0;if(n%2==0||n==1||!o)return L[n];
- const k=(n-1)/2;
- if(o==1){const E=L[n][k][2],c=(320-E)/k,t=[],b=[];   /* same widths as the right-end layout, mirrored */
-  for(let i=0;i<k;i++){const x=E+Math.round(i*c),w=E+Math.round((i+1)*c)-x;t.push([x,0,w,120]);b.push([x,120,w,120]);}
-  return t.concat(b.reverse(),[[0,0,E,240]]);}
- return o==2?row(k+1,0).concat(row(k,120,1)):row(k,0).concat(row(k+1,120,1));}
+/* Table ends: which ends of the table have a seat (e: 0 none, 1 left,
+   2 right, 3 both) and, when the two long sides don't have the same number
+   of seats, whether the extra one is on the bottom (b). Saved on the board
+   per game, one choice for odd counts ("odd") and one for even ("even"):
+   odd 0 right end, 1 left end, 2 no ends + top, 3 no ends + bottom (the
+   old "odd player sits"), 4 both ends + top, 5 both + bottom; even 0 no
+   ends, 1 both ends, 2 right end + top, 3 right + bottom, 4 left + top,
+   5 left + bottom. Seat 1 stays the top row's first seat, then clockwise. */
+const SCO=[[2,0],[1,0],[0,0],[0,1],[3,0],[3,1]],SCE=[[0,0],[3,0],[2,0],[2,1],[1,0],[1,1]];
+const nEnds=e=>e==3?2:e?1:0;
+function seatOpt(n){const od=n%2==1,c=(od?SCO:SCE)[((S&&(od?S.odd:S.even))|0)]||[od?2:0,0];let e=c[0];
+ if(n<3||n-nEnds(e)<2)e=0;              /* each long side needs a seat */
+ return {e:e,b:c[1]};}
+function seatCode(n,e,b){return n%2?(e==2?0:e==1?1:e==3?4+b:2+b):(e==0?0:e==3?1:e==2?2+b:4+b);}
+function row(m,y,rev,x0,x1){x0=x0||0;x1=x1||320;const a=[];for(let i=0;i<m;i++){const x=x0+Math.round(i*(x1-x0)/m);a.push([x,y,x0+Math.round((i+1)*(x1-x0)/m)-x,120]);}return rev?a.reverse():a;}
+function LY(n){n=Math.min(Math.max(n,1),LMAX);if(n<3)return L[n];const o=seatOpt(n),e=o.e,b=o.b,od=n%2==1;
+ if(od&&e==2)return L[n];               /* right end: the original tables */
+ if(od&&e==1){const k=(n-1)/2,E=L[n][k][2],c=(320-E)/k,t=[],bt=[];   /* left end: same widths, mirrored */
+  for(let i=0;i<k;i++){const x=E+Math.round(i*c),w=E+Math.round((i+1)*c)-x;t.push([x,0,w,120]);bt.push([x,120,w,120]);}
+  return t.concat(bt.reverse(),[[0,0,E,240]]);}
+ if(!e){if(!od)return L[n];const k=(n-1)/2;return b?row(k,0).concat(row(k+1,120,1)):row(k+1,0).concat(row(k,120,1));}
+ const ne=nEnds(e),r=n-ne,t=b?Math.floor(r/2):Math.ceil(r/2),bo=r-t,E=Math.min(120,Math.round(320/(Math.max(t,bo)+ne)));
+ const x0=e&1?E:0,x1=e&2?320-E:320;
+ return row(t,0,0,x0,x1).concat(e&2?[[320-E,0,E,240]]:[],row(bo,120,1,x0,x1),e&1?[[0,0,E,240]]:[]);}
 const LMAX=10,APMAX=10;   /* seats; phones the board's own hotspot takes */
 /* Setup > New game, 9-10 players: the hotspot can't take everyone, so the board must be on home Wi-Fi */
 function apWarn(n){const o=S&&S.two?S.npo:0,tot=n+o;if(tot<=APMAX)return '';const ip=DS&&DS.ip;
@@ -235,7 +248,13 @@ function setTab(t){tab=t;SS('knobbyTab',t);window.scrollTo(0,0);
 /* ---------- Table ---------- */
 function stripTx(){const a=S.active>=0&&S.players[S.active]?esc(S.players[S.active].name):'';
  return S.turn>0?`<span>${a?'<b>'+a+'</b>: '+fmt(S.this_ms):''}</span><b>${S.paused?'⏸ ':''}Turn ${S.turn}: ${fmt(a?S.round_ms:S.this_ms)}</b><span>Total: ${fmt(S.game_ms)}</span>`:'<span style="opacity:.6">Timer off</span>';}
-function setMe(i){me=i;SS(MEK(),me);if(S)draw();}
+function setMe(i){me=i;SS(MEK(),me);SS(MEK()+'N',S&&S.players[i]?S.players[i].name:'');if(S)draw();}
+/* "This is me" follows the player when someone else moves seats or a player
+   is added before them: the phone keeps the name too, and if that name now
+   sits at another seat, it moves there (an empty seat can't be followed) */
+function meFollow(){const P=S.players,k=LS(MEK()+'N','');if(!(me>=0&&me<P.length))return;const cur=P[me].name;
+ if(k&&cur!=k&&!isDef(k)){const j=P.findIndex(p=>p.name==k);if(j>=0){me=j;SS(MEK(),me);return;}}
+ if(cur!=k)SS(MEK()+'N',cur);}
 /* picking "This is me": ask how this phone shows the table (not for an end seat) */
 function iAm(i){setMe(i);if(!(i>=0&&S&&S.players.length>1))return;const r=LY(S.players.length)[i];if(!r||r[3]>=240)return;
  open=-1;kind='r';showS(`<div class="row" style="justify-content:space-between"><b style="font-size:18px">Table view</b><button onclick="closeS()">Close</button></div>
@@ -324,6 +343,8 @@ function grpHTML(){const P=S.players,w=gWho(),mine=w>=0&&w==me,m=gMode();
  h+=`<div class="row" style="justify-content:center"><button onclick="ga(-5)">−5</button><button onclick="ga(-1)">−1</button><span class="num" style="min-width:3ch;text-align:center;color:${GA<0?'#ff8a80':GA>0?'#b9f6ca':'inherit'}">${sg}</span><button onclick="ga(1)">+1</button><button onclick="ga(5)">+5</button></div>
  <div class="row"><button class="go${GA?'':' dim'}" style="flex:1" onclick="grp()">Submit ${sg}</button></div>
  <p class="hint" style="text-align:left;margin:4px 0 0">Hits: ${who}</p></div>`;return h;}
+/* "+ Add a player" (Game tab, Setup): a new seat mid-game */
+function addBtn(){return S.players.length<LMAX?'<button onclick="AP=null;addSheet()">+ Add a player</button>':'<button class="dim">Table full</button>';}
 function drawGame(){const P=S.players;
  const hold=(k,cur)=>'<div class="row">'+P.map((p,i)=>pb(i,p,cur==i,`act('${k}=${cur==i?-1:i}')`)).join('')+`<button class="${cur<0?'sel':''}" onclick="act('${k}=-1')">Nobody</button></div>`;
  let h=grpHTML()+`<div class="sec"><h3>♛ Monarch</h3>${hold('monarch',S.monarch)}</div>
@@ -334,7 +355,8 @@ function drawGame(){const P=S.players;
  <div class="sec"><h3>Results</h3>`;
  P.forEach((p,i)=>{h+=`<div class="st"><button class="sw" style="background:${p.color}"></button><span class="nm">${esc(p.name)}${p.out?' (out)':''}</span><span></span></div><div class="row" style="margin:0 0 8px">`+
   [3,2,1,0].map(r=>`<button class="${p.r==r?'sel':''}" onclick="setRes(${i},${r})">${r?RN[r]:'Clear'}</button>`).join('')+'</div>';});
- h+=`</div><div class="sec"><h3>Undo &amp; reset</h3><div class="row"><button onclick="act('undo=1')">Undo last life change</button>
+ h+=`</div><div class="sec"><h3>Players</h3><div class="row">${addBtn()}</div><p class="hint" style="text-align:left;margin:4px 0 0">Someone joining mid-game: pick their seat; everyone else keeps their life and damage.</p></div>
+ <div class="sec"><h3>Undo &amp; reset</h3><div class="row"><button onclick="act('undo=1')">Undo last life change</button>
  <button class="warn" onclick="if(confirm('Start a new game with the same players and starting life?'))act('newgame=1')">New game</button></div></div>`;
  $('p-game').innerHTML=h;}
 
@@ -364,7 +386,7 @@ function drawSetup(){if(!draft)draft={np:S.np,track:S.track,life:S.life0};const 
  <div class="row"><span class="lbl"></span>${[20,25,30,40].map(v=>`<button class="${draft.life==v?'sel':''}" onclick="draft.life=${v};drawSetup()">${v}</button>`).join('')}</div>
  <div class="row"><button class="go" onclick="newGame()">${same?'Start new game':'Start new game with this setup'}</button>${same?'':'<button onclick="draft=null;drawSetup()">Undo changes</button>'}</div>
 </div>
- <div class="sec"><h3>Seats</h3><div class="row"><button class="go" onclick="SW=null;seatWiz()">Seat players</button></div>
+ <div class="sec"><h3>Seats</h3><div class="row"><button class="go" onclick="SW=null;seatWiz()">Seat players</button>${addBtn()}</div>
  <p class="hint" style="text-align:left;margin:0 0 6px">Colour · name · team</p>`;
  P.forEach((p,i)=>{h+=`<div class="st"><button class="sw" style="background:${p.color}" onclick="colorSheet(${i})"></button>
   <button class="nm" style="text-align:left" onclick="nameSheet(${i})">${esc(p.name)} ✎</button>
@@ -375,7 +397,7 @@ function drawSetup(){if(!draft)draft={np:S.np,track:S.track,life:S.life0};const 
  <div class="row"><span class="lbl">Out at 0 life</span><button class="${S.ae?'sel':''}" onclick="act('opt=ae&v=${S.ae?0:1}')">${S.ae?'On':'Off'}</button></div>
  <div class="row"><span class="lbl">Random first player each new game</span><button class="${S.rf?'sel':''}" onclick="act('opt=rf&v=${S.rf?0:1}')">${S.rf?'On':'Off'}</button></div>
  <div class="row"><span class="lbl">Planechase (on the Table tab)</span><button class="${S.pce?'sel':''}" onclick="act('opt=pc&v=${S.pce?0:1}')">${S.pce?'On':'Off'}</button></div>
- ${oddRow(S.players.length)}</div>
+ ${tableRow(S.players.length)}</div>
  <div class="sec"><h3>Two games</h3>
  <div class="row"><span class="lbl">Second game (Game B)</span><button class="${S.two?'sel':''}" onclick="gameB(${S.two?0:1})">${S.two?'On':'Off'}</button></div>
  <p class="hint" style="text-align:left;margin:4px 0 0">For when the group splits into two tables. Each phone picks Game A or Game B at the top of the page. Each game has its own setup and options; saved names, stats and colours are shared. Turning it on moves this phone to Game B and asks how many players; Game A keeps going.</p></div>
@@ -494,7 +516,7 @@ function seatWiz(keep){if(!S)return;const old=$('nmi')?$('nmi').value:'';open=-1
  <div class="smap${sel?' pick':''}">`;
  for(let i=0;i<n;i++){const r=lay[i],p=P[i],e=isDef(p.name);
   h+=`<button class="${e?'emp':''}${SW.from==i?' sel':''}" style="left:${r[0]/3.2}%;top:${r[1]/2.4}%;width:${r[2]/3.2}%;height:${r[3]/2.4}%;background:${p.color};color:${p.text}" onclick="seatTap(${i})"><small>Seat ${i+1}</small>${e?'Empty':esc(p.name)}</button>`;}
- h+='</div>'+oddRow(n)+`<div class="row"><input id="nmi" maxlength="15" placeholder="New player name" autocapitalize="words" style="flex:1" onkeydown="if(event.key=='Enter')seatNew()"><button class="go" onclick="seatNew()">Add</button></div>`;
+ h+='</div>'+tableRow(n)+`<div class="row"><input id="nmi" maxlength="15" placeholder="New player name" autocapitalize="words" style="flex:1" onkeydown="if(event.key=='Enter')seatNew()"><button class="go" onclick="seatNew()">Add</button></div>`;
  const nm=(LI&&LI.names)||[],seated=P.map(p=>p.name);
  if(nm.length)h+='<h3>Saved names</h3><div class="row">'+nm.map((x,k)=>`<button class="${x==sel?'sel':''}${seated.includes(x)?' dim':''}" onclick="seatSel(LI.names[${k}])">${esc(x)}</button>`).join('')+
   '</div><p class="hint" style="text-align:left;margin:2px 0">Faded names are already seated.</p>';
@@ -502,10 +524,13 @@ function seatWiz(keep){if(!S)return;const old=$('nmi')?$('nmi').value:'';open=-1
  if(keep&&h==SWH&&$('sheet').style.display=='block')return;SWH=h;
  showS(h,keep);if(old)$('nmi').value=old;
  if(!LI)lists().then(()=>{if(kind=='w')seatWiz(1);});}
-/* the "odd player sits" buttons (seating screen, Setup); '' for an even count */
-function oddRow(n){if(n<3||n%2==0)return '';const o=S.odd|0;
- return `<div class="row"><span class="lbl">Odd player sits</span>${ODN.map((t,k)=>`<button class="${o==k?'sel':''}" onclick="oddSet(${k})">${t}</button>`).join('')}</div>`;}
-function oddSet(k){fetch('/act?opt=os&v='+k).then(()=>fetch('/state')).then(r=>r.json()).then(s=>{S=s;draw();if(kind=='w')seatWiz(1);});}
+/* the "Table ends" buttons for n players (seating screen, Setup, Add a player); '' under 3 players */
+function tableRow(n){if(n<3)return '';const o=seatOpt(n),e=o.e,b=o.b,ends=[['No ends',0],['Left end',1],['Right end',2]];
+ if(n>=4)ends.push(['Both ends',3]);
+ let h=`<div class="row"><span class="lbl">Table ends</span>${ends.map(([t,k])=>`<button class="${e==k?'sel':''}" onclick="seatSet(${n},${k},${b})">${t}</button>`).join('')}</div>`;
+ if((n-nEnds(e))%2)h+=`<div class="row"><span class="lbl">Extra seat</span>${['Top side','Bottom side'].map((t,k)=>`<button class="${b==k?'sel':''}" onclick="seatSet(${n},${e},${k})">${t}</button>`).join('')}</div>`;
+ return h;}
+function seatSet(n,e,b){fetch('/act?opt='+(n%2?'os':'es')+'&v='+seatCode(n,e,b)).then(()=>fetch('/state')).then(r=>r.json()).then(s=>{S=s;draw();if(kind=='w')seatWiz(1);else if(kind=='a')addSheet(1);});}
 function seatSel(x){SW.sel=x;SW.from=S.players.findIndex(p=>p.name==x);seatWiz(1);}
 function seatNew(){const v=$('nmi').value.trim().slice(0,15);if(!v)return;$('nmi').value='';$('nmi').blur();seatSel(v);}
 function seatTap(i){const P=S.players;
@@ -527,7 +552,39 @@ function moveSheet(){if(!S||!(me>=0&&me<S.players.length))return;open=-1;kind='m
  for(let i=0;i<n;i++){const r=lay[i],p=P[i],e=isDef(p.name);
   h+=`<button class="${e?'emp':''}${i==me?' sel':''}" style="left:${r[0]/3.2}%;top:${r[1]/2.4}%;width:${r[2]/3.2}%;height:${r[3]/2.4}%;background:${p.color};color:${p.text}" onclick="moveTo(${i})"><small>Seat ${i+1}</small>${e?'Empty':esc(p.name)}</button>`;}
  showS(h+'</div>');}
-function moveTo(t){const f=me;closeS();if(t==f)return;setMe(t);seatSend(['swap='+f+'&with='+t]);}
+function moveTo(t){const f=me;closeS();if(t==f)return;me=t;SS(MEK(),me);seatSend(['swap='+f+'&with='+t]);}
+/* ---------- a player joins mid-game ----------
+   Tap where they sit on the bigger table; everyone from that seat on moves
+   one seat along (clockwise) with everything of theirs, done on the board
+   in one step (/act?addseat=SEAT&life=L&name=N). */
+let AP=null;
+function addSheet(keep){if(!S)return;const P=S.players,n=P.length;
+ if(n>=LMAX){alert('The table is full ('+LMAX+' players).');return;}
+ const old=$('api')?$('api').value:null;open=-1;kind='a';if(!AP)AP={pos:n,life:S.life0};
+ const N=n+1,lay=LY(N),pos=Math.min(AP.pos,n);
+ let h=`<div class="row" style="justify-content:space-between"><b style="font-size:18px">Add a player</b><button onclick="AP=null;closeS()">Cancel</button></div>
+ <div class="row" style="opacity:.75">Tap where the new player sits. Everyone from that seat on moves one seat along, keeping their life, damage and counters.</div>
+ <div class="smap pick">`;
+ for(let i=0;i<N;i++){const r=lay[i],nw=i==pos,p=nw?null:P[i<pos?i:i-1],e=p&&isDef(p.name);
+  h+=`<button class="${nw?'sel nwp':e?'emp':''}" style="left:${r[0]/3.2}%;top:${r[1]/2.4}%;width:${r[2]/3.2}%;height:${r[3]/2.4}%;background:${nw?'#fff':p.color};color:${nw?'#000':p.text}" onclick="AP.pos=${i};addSheet(1)"><small>Seat ${i+1}</small>${nw?'<span id="apn">New player</span>':e?'Empty':esc(p.name)}</button>`;}
+ h+='</div>';
+ if(n>1)h+=`<p class="hint" style="text-align:left;margin:0 0 6px">Turn order: after <b>${esc(P[(pos+n-1)%n].name)}</b>, before <b>${esc(P[pos%n].name)}</b>.</p>`;
+ h+=tableRow(N)+apWarn(N);
+ h+=`<div class="row"><span class="lbl">Name</span><input id="api" maxlength="15" placeholder="Name (optional)" autocapitalize="words" style="flex:1" oninput="apName()"></div>`;
+ const seated=P.map(p=>p.name.toLowerCase()),nm=((LI&&LI.names)||[]).filter(x=>!seated.includes(x.toLowerCase()));
+ if(nm.length)h+='<div class="row">'+nm.map(x=>`<button onclick="$('api').value=this.textContent;apName()">${esc(x)}</button>`).join('')+'</div>';
+ h+=`<div class="row"><span class="lbl">Life</span><button onclick="apLife(-5)">−5</button><button onclick="apLife(-1)">−1</button><span class="num" id="apl">${AP.life}</span><button onclick="apLife(1)">+1</button><button onclick="apLife(5)">+5</button></div>
+ <div class="row"><button class="go" style="flex:1" onclick="addGo()">Add player at seat ${pos+1}</button></div>`;
+ showS(h,keep);if(old!=null){$('api').value=old;apName();}
+ if(!LI)lists().then(()=>{if(kind=='a')addSheet(1);});}
+function apName(){const v=$('api').value.trim();if($('apn'))$('apn').textContent=v||'New player';}
+function apLife(d){AP.life=Math.min(999,Math.max(1,AP.life+d));$('apl').textContent=AP.life;}
+function addGo(){const P=S.players,n=P.length,pos=Math.min(AP.pos,n),v=$('api').value.trim().slice(0,15);
+ if(v&&!isDef(v)&&P.some(p=>p.name.toLowerCase()==v.toLowerCase())){alert(v+' is already at the table.');return;}
+ const q='addseat='+pos+'&life='+AP.life+(v&&!isDef(v)?'&name='+encodeURIComponent(v):'');
+ if(me>=pos&&me<n){me++;SS(MEK(),me);}           /* this phone's player moved one seat along */
+ if(GW>=pos)GW++;
+ AP=null;closeS();seatSend([q]);}
 function seatSend(q){q.reduce((a,x)=>a.then(()=>fetch('/act?'+x)),Promise.resolve())
  .then(()=>Promise.all([fetch('/state').then(r=>r.json()),lists()])).then(([s])=>{S=s;draw();}).catch(()=>seatWiz(1));}
 
@@ -627,7 +684,7 @@ function delColor(i,k){if(!confirm('Delete this colour? Players using it go back
  fetch('/act?delcolor='+k).then(()=>lists()).then(()=>{load();colorSheet(i);});}
 
 /* ---------- main loop ---------- */
-function draw(){if(S.active!==GWA){GWA=S.active;GW=-1;}   /* the turn moved: Group life change follows it */
+function draw(){meFollow();if(S.active!==GWA){GWA=S.active;GW=-1;}   /* the turn moved: Group life change follows it */
  $('gsw').innerHTML=S.two?['A','B'].map((x,k)=>`<button class="${G==k?'on':''}" onclick="pickGame(${k})">Game ${x}</button>`).join(''):'';
  document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==tab));
  ['table','me','game','tools','setup'].forEach(t=>$('p-'+t).style.display=t==tab?'block':'none');

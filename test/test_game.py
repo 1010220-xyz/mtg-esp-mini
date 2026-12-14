@@ -659,12 +659,102 @@ def odd_seat_option(h):
     assert h.state()["odd"] == 0        # default: the odd player at the right end
     h.act("opt=os&v=1")
     assert h.state()["odd"] == 1
-    h.act("opt=os&v=4"); h.act("opt=os&v=-1")   # out of range: ignored
+    h.act("opt=os&v=6"); h.act("opt=os&v=-1")   # out of range: ignored (4, 5: both ends)
     assert h.state()["odd"] == 1
     h.act("opt=os&v=3")
     h.act("newgame=1&np=5&life=40")     # a setting: kept over new games and a restart
     assert h.get("/_reboot")[1] == "ok"
     assert h.state()["odd"] == 3
+
+
+@test
+def even_seat_option(h):
+    assert h.state()["even"] == 0       # default: even counts use no ends (as before)
+    h.act("opt=es&v=1")                 # both ends
+    assert h.state()["even"] == 1
+    h.act("opt=es&v=6"); h.act("opt=es&v=-1")   # out of range: ignored
+    assert h.state()["even"] == 1
+    h.act("opt=os&v=5")                 # odd: both ends, extra on the bottom
+    h.act("newgame=1&np=6&life=40")
+    assert h.get("/_reboot")[1] == "ok"
+    s = h.state()
+    assert s["even"] == 1 and s["odd"] == 5
+    h.act("two=1")                      # game B has its own, starting from A's
+    assert sb(h)["even"] == 1
+    bact(h, "opt=es&v=4")
+    assert sb(h)["even"] == 4 and h.state()["even"] == 1
+    assert h.get("/_reboot")[1] == "ok"
+    assert sb(h)["even"] == 4 and h.state()["even"] == 1
+
+
+@test
+def add_player_mid_game(h):
+    h.act("newgame=1&np=4&life=40")
+    for i, nm in enumerate(["Ann", "Bob", "Cat", "Dan"]):
+        h.act("p=%d&name=%s" % (i, nm))
+    h.act("tracker=1")                  # Ann's turn
+    h.act("pass=1"); h.act("pass=1")    # Cat's turn (seat 3)
+    h.act("p=3&c=2&d=3")                # Dan 3 poison
+    h.act("p=2&d=-5")                   # Cat 35
+    h.tick(1000)
+    h.act("t=3&s=2&d=7")                # Cat hits Dan for 7 commander damage
+    h.act("monarch=3")
+    h.act("p=1&team=1")
+    before = h.state()
+    colors = {p["name"]: p["color"] for p in before["players"]}
+    # Eve joins between Bob and Cat, at 30 life
+    h.act("addseat=2&life=30&name=Eve")
+    s = h.state()
+    assert s["np"] == 5
+    assert [p["name"] for p in s["players"]] == ["Ann", "Bob", "Eve", "Cat", "Dan"]
+    assert lives(h) == [40, 40, 30, 35, 33]
+    assert s["active"] == 3                         # still Cat's turn
+    assert s["monarch"] == 4                        # Dan still the monarch
+    assert s["players"][4]["cmd"][3] == [7, 0]      # Dan's damage is from Cat (now seat 4)
+    assert s["players"][4]["c"][2] == 3 and s["players"][2]["c"][2] == 0
+    assert s["players"][1]["tm"] == 1 and s["players"][2]["tm"] == 0
+    assert all(s["players"][i]["color"] == colors[s["players"][i]["name"]] for i in (0, 1, 3, 4))
+    assert len(set(p["color"] for p in s["players"])) == 5    # Eve gets a colour nobody has
+    assert all(v == 0 for row in s["players"][2]["cmd"] for v in row)
+    assert all(p["cmd"][2] == [0, 0] for p in s["players"])
+    h.act("undo=1")                                 # undo finds Cat's hit on Dan where they sit now
+    s = h.state()
+    assert lives(h) == [40, 40, 30, 35, 40] and s["players"][4]["cmd"][3] == [0, 0]
+    h.act("pass=1")                                 # Cat -> Dan -> ...
+    assert h.state()["active"] == 4
+    h.act("pass=1"); h.act("pass=1"); h.act("pass=1")   # Ann, Bob, Eve
+    assert h.state()["active"] == 2
+    # no name, no life: an empty seat at the starting life; at the end by default
+    h.act("addseat=9")
+    s = h.state()
+    assert s["np"] == 6 and s["players"][5]["name"] == "P6" and s["players"][5]["life"] == 40
+    # at the front: an empty seat keeps the "P<seat>" name of where it lands
+    h.act("addseat=0")
+    s = h.state()
+    assert [p["name"] for p in s["players"]] == ["P1", "Ann", "Bob", "Eve", "Cat", "Dan", "P7"]
+    assert h.get("/_reboot")[1] == "ok"             # kept over a restart
+    s = h.state()
+    assert s["np"] == 7 and s["players"][3]["name"] == "Eve" and s["players"][3]["life"] == 30
+    for _ in range(5):
+        h.act("addseat=0")
+    assert h.state()["np"] == 10
+    h.act("addseat=0&name=Zed")                     # full: nothing happens
+    s = h.state()
+    assert s["np"] == 10 and "Zed" not in [p["name"] for p in s["players"]]
+    h.act("newgame=1")                              # a new game keeps the bigger table
+    assert h.state()["np"] == 10
+
+
+@test
+def add_player_game_b(h):
+    h.act("newgame=1&np=4&life=40")
+    h.act("two=1")
+    bact(h, "newgame=1&np=3&life=20")
+    bact(h, "addseat=1&name=Kim")
+    a, b = h.state(), sb(h)
+    assert a["np"] == 4 and b["np"] == 4 and b["players"][1]["name"] == "Kim" and b["players"][1]["life"] == 20
+    assert h.get("/_reboot")[1] == "ok"
+    assert h.state()["np"] == 4 and sb(h)["np"] == 4 and sb(h)["players"][1]["name"] == "Kim"
 
 
 @test

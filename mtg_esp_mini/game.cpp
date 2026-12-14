@@ -43,6 +43,7 @@ static void opts_from_cfg(game_opts_t *o)
     o->turn_tracker = cfg.turn_tracker;
     o->planechase = cfg.planechase;
     o->odd_seat = cfg.odd_seat;
+    o->even_seat = cfg.even_seat;
     o->start_life = cfg.start_life;
 }
 
@@ -55,6 +56,7 @@ static void opts_to_cfg(const game_opts_t *o)
     cfg.turn_tracker = o->turn_tracker;
     cfg.planechase = o->planechase;
     cfg.odd_seat = o->odd_seat;
+    cfg.even_seat = o->even_seat;
     cfg.start_life = o->start_life;
 }
 
@@ -91,7 +93,8 @@ bool game_b_opts_load(const void *buf, uint32_t len)
     other_opts = *in;
     if (other_opts.num_players < 1 || other_opts.num_players > MAX_PLAYERS) other_opts.num_players = 4;
     if (other_opts.clock_choice >= CLOCK_CHOICES) other_opts.clock_choice = 0;
-    if (other_opts.odd_seat > 3) other_opts.odd_seat = 0;
+    if (other_opts.odd_seat >= SEAT_CHOICES) other_opts.odd_seat = 0;
+    if (other_opts.even_seat >= SEAT_CHOICES) other_opts.even_seat = 0;
     b_on = in->enabled != 0;
     return true;
 }
@@ -233,6 +236,8 @@ bool game_settings_load(const void *buf, uint32_t len)   /* game A's options are
     memcpy(&cfg, in, sizeof(cfg));
     if (cfg.num_players < 1 || cfg.num_players > MAX_PLAYERS) cfg.num_players = 4;
     if (cfg.clock_choice >= CLOCK_CHOICES) cfg.clock_choice = 0;
+    if (cfg.odd_seat >= SEAT_CHOICES) cfg.odd_seat = 0;
+    if (cfg.even_seat >= SEAT_CHOICES) cfg.even_seat = 0;
     if (cfg.created_count > CREATED_COLOR_MAX) cfg.created_count = 0;
     if (cfg.stats_count > STATS_MAX) cfg.stats_count = 0;
     for (int i = 0; i < SAVED_NAMES; i++) cfg.saved_names[i][NAME_LEN - 1] = '\0';
@@ -1278,6 +1283,48 @@ void swap_seats(int a, int b)
         }
     }
     changed();
+}
+
+/* A player joins mid-game: a fresh seat (starting life, nothing else)
+   goes in at pos, and everyone from pos on moves one seat along with
+   everything of theirs (the same as moving seats one step at a time), so
+   whose turn it is, the monarch, damage and the life log all follow. */
+bool insert_seat(int pos, int life)
+{
+    int n = game_players(), i, c;
+    bool used[MAX_PLAYERS];
+    if (n >= MAX_PLAYERS) return false;
+    if (pos < 0 || pos > n) pos = n;
+    /* the new seat starts as the last one, empty and fresh */
+    snprintf(gs.names[n], NAME_LEN, "P%d", n + 1);
+    gs.life[n] = (int16_t)clamp_life(life);
+    memset(gs.counters[n], 0, sizeof(gs.counters[n]));
+    for (i = 0; i < MAX_PLAYERS; i++) {
+        gs.cmd[n][i] = gs.cmd[i][n] = 0;
+        gs.cmd_partner[n][i] = gs.cmd_partner[i][n] = 0;
+    }
+    gs.partner[n] = gs.out[n] = gs.out_manual[n] = 0;
+    memset(&gs.elim[n], 0, sizeof(gs.elim[n]));
+    gs.team[n] = 0;
+    gs.color_override[n] = gs.color_life[n] = 0;
+    gs.result[n] = gs.result_auto[n] = 0;
+    memset(gs.result_name[n], 0, NAME_LEN);
+    memset(gs.cmdr[n], 0, sizeof(gs.cmdr[n]));
+    gs.player_ms[n] = 0;
+    memset(gs.uc_path[n], 0, sizeof(gs.uc_path[n]));
+    gs.uc_depth[n] = gs.uc_done[n] = gs.uc_pend[n] = 0;
+    cfg.num_players = (uint8_t)(n + 1);
+    settings_changed();
+    for (i = n; i > pos; i--) swap_seats(i - 1, i);
+    /* a seat colour nobody else is using */
+    for (i = 0; i < MAX_PLAYERS; i++) used[i] = false;
+    for (i = 0; i <= n; i++)
+        if (i != pos && !gs.color_override[i] && gs.color_index[i] >= 0 && gs.color_index[i] < MAX_PLAYERS) used[gs.color_index[i]] = true;
+    c = used[pos] ? -1 : pos;
+    for (i = 0; c < 0 && i < MAX_PLAYERS; i++) if (!used[i]) c = i;
+    gs.color_index[pos] = (int8_t)(c < 0 ? pos : c);
+    changed();
+    return true;
 }
 
 void shuffle_seats(void)

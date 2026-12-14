@@ -67,25 +67,37 @@ def main():
                 ang = [math.atan2((t[1] + t[3] / 2) - 120, (t[0] + t[2] / 2) - 160) for t in r]
                 ang = [(a - ang[0]) % (2 * math.pi) for a in ang]   # clockwise on screen = angle going up
                 assert ang == sorted(ang), (n, r)
-            # Odd counts, every "odd player sits" choice: the seats fill the table
-            # without overlapping, seat 1 is the top row's first, then clockwise
-            for o in range(4):
-                for n in (3, 5, 7, 9):
-                    r = pg.evaluate("n=>{S.odd=%d;return LY(n)}" % o, n)
+            # Every table-ends choice for every count (odd counts: S.odd, even: S.even):
+            # the seats fill the table without overlapping, seat 1 is the top row's
+            # first, then clockwise; the ends and the extra seat are where asked
+            SCO = [(2, 0), (1, 0), (0, 0), (0, 1), (3, 0), (3, 1)]
+            SCE = [(0, 0), (3, 0), (2, 0), (2, 1), (1, 0), (1, 1)]
+            for o in range(6):
+                for n in range(2, 11):
+                    r = pg.evaluate("n=>{S.odd=%d;S.even=%d;return LY(n)}" % (o, o), n)
+                    e, xb = (SCO if n % 2 else SCE)[o]
+                    ne = 2 if e == 3 else 1 if e else 0
+                    if n < 3 or n - ne < 2:
+                        e, ne = 0, 0                 # not enough seats for both long sides
                     assert len(r) == n and r[0][1] == 0 and r[0][0] == min(t[0] for t in r if t[1] == 0 and t[3] == 120), (o, n, r)
                     assert sum(t[2] * t[3] for t in r) == 320 * 240, (o, n, r)
-                    for a in r:
+                    for a_ in r:
                         for c in r:
-                            if a is not c:
-                                assert (a[0] + a[2] <= c[0] or c[0] + c[2] <= a[0] or a[1] + a[3] <= c[1] or c[1] + c[3] <= a[1]), (o, n, a, c)
+                            if a_ is not c:
+                                assert (a_[0] + a_[2] <= c[0] or c[0] + c[2] <= a_[0] or a_[1] + a_[3] <= c[1] or c[1] + c[3] <= a_[1]), (o, n, a_, c)
                     ang = [math.atan2((t[1] + t[3] / 2) - 120, (t[0] + t[2] / 2) - 160) for t in r]
-                    ang = [(a - ang[0]) % (2 * math.pi) for a in ang]
+                    ang = [(a_ - ang[0]) % (2 * math.pi) for a_ in ang]
                     assert ang == sorted(ang), (o, n, r)
                     end = [t for t in r if t[3] == 240]
-                    assert len(end) == (1 if o < 2 else 0) and (o != 1 or end[0][0] == 0) and (o != 0 or end[0][0] > 0), (o, n, r)
+                    assert len(end) == ne and (not (e & 1) or any(t[0] == 0 for t in end)) and (not (e & 2) or any(t[0] > 0 for t in end)), (o, n, r)
                     top = sum(1 for t in r if t[1] == 0 and t[3] == 120)
-                    assert top == {0: n // 2, 1: n // 2, 2: n // 2 + 1, 3: n // 2}[o], (o, n, r)
-            pg.evaluate("S.odd=0")
+                    side = n - ne
+                    assert top == (side + 1) // 2 if not xb else top == side // 2, (o, n, r, top)
+                    if n % 2 == 0 and o == 0:
+                        assert r == lay[str(n)], (n, r)        # even, no ends: the original tables
+                    if n % 2 and o == 0:
+                        assert r == lay[str(n)], (n, r)        # odd, right end: the original tables
+            pg.evaluate("S.odd=0;S.even=0")
 
             # Table: left of seat 1's number = -1 (twice), right = +1, the number = the sheet
             assert pg.locator("#tbl .t").count() == 4
@@ -195,7 +207,7 @@ def main():
             assert json.loads(get("/state"))["players"][1]["life"] == life1
             assert not pg.locator("#sheet").is_visible()
             shot("3d-commander")
-            tile = pg.locator("#tbl .t").nth(1).bounding_box()   # the strip beside the name still takes taps
+            tile = bbox(pg.locator("#tbl .t").nth(1))   # the strip beside the name still takes taps
             pg.mouse.click(tile["x"] + 8, tile["y"] + tile["height"] - 6)
             pg.wait_for_timeout(300)
             assert json.loads(get("/state"))["players"][1]["life"] == life1 - 1
@@ -511,9 +523,10 @@ def main():
             tb = pg.locator("#tbl").bounding_box()
             assert abs(boxes()[2]["x"] + boxes()[2]["width"] - (tb["x"] + tb["width"])) < 2    # seat 3: right end
             tab("setup")
-            assert "Odd player sits" in pg.inner_text("#p-setup")
+            assert "Table ends" in pg.inner_text("#p-setup")
             pg.click("#p-setup button:has-text('Seat players')")
-            pg.wait_for_selector("#sheet .row:has(span.lbl:text-is('Odd player sits'))")
+            pg.wait_for_selector("#sheet .row:has(span.lbl:text-is('Table ends'))")
+            assert "Extra seat" not in pg.inner_text("#sheet")     # one end: the long sides are even
             shot("7b-seating-odd")
             pg.click("#sheet button:text-is('Left end')")
             pg.wait_for_selector("#sheet button.sel:text-is('Left end')")
@@ -528,15 +541,43 @@ def main():
             assert abs(sb["x"] - (bx[4]["x"] + bx[4]["width"])) < 2 and abs(sb["x"] + sb["width"] - (tb["x"] + tb["width"])) < 2, (sb, bx[4])
             shot("1c-table-odd-left")
             tab("setup")
-            pg.click("#p-setup button:text-is('Top side')")       # 3 along the top, 2 along the bottom
+            pg.click("#p-setup button:text-is('No ends')")       # 3 along the top, 2 along the bottom
+            pg.wait_for_selector("#p-setup button.sel:text-is('No ends')")
             pg.wait_for_selector("#p-setup button.sel:text-is('Top side')")
+            assert json.loads(get("/state"))["odd"] == 2
             tab("table")
             bx = boxes()
             assert all(abs(x["y"] - bx[0]["y"]) < 2 for x in bx[:3]) and all(x["y"] > bx[0]["y"] + 10 for x in bx[3:]), bx
             sb = pg.locator("#strip").bounding_box()
             assert abs(sb["width"] - tb["width"]) < 2
             shot("1d-table-odd-top")
-            get("/act?opt=os&v=0"); get("/act?newgame=1&np=4&life=40")
+            # Even count, both ends: 6 = 1 left, 2 top, 1 right, 2 bottom; the turn strip between the ends
+            get("/act?newgame=1&np=6&life=40")
+            pg.wait_for_timeout(1200)
+            tab("setup")
+            assert "Odd player sits" not in pg.inner_text("#p-setup")
+            pg.click("#p-setup button:text-is('Both ends')")
+            pg.wait_for_selector("#p-setup button.sel:text-is('Both ends')")
+            assert json.loads(get("/state"))["even"] == 1 and json.loads(get("/state"))["odd"] == 2
+            tab("table")
+            pg.wait_for_function("document.querySelectorAll('#tbl .t').length==6")
+            bx = boxes()
+            assert abs(bx[2]["x"] + bx[2]["width"] - (tb["x"] + tb["width"])) < 2 and bx[2]["height"] > bx[0]["height"] * 1.5, bx   # seat 3: right end
+            assert abs(bx[5]["x"] - tb["x"]) < 2 and bx[5]["height"] > bx[0]["height"] * 1.5, bx    # seat 6: left end
+            sb = pg.locator("#strip").bounding_box()
+            assert abs(sb["x"] - (bx[5]["x"] + bx[5]["width"])) < 2 and abs(sb["x"] + sb["width"] - bx[2]["x"]) < 2, (sb, bx)
+            shot("1e-table-even-both-ends")
+            # One end with 6: the long sides are uneven, so it asks where the extra seat goes
+            tab("setup")
+            pg.click("#p-setup button:text-is('Right end')")
+            pg.wait_for_selector("#p-setup button.sel:text-is('Top side')")
+            pg.click("#p-setup button:text-is('Bottom side')")
+            pg.wait_for_selector("#p-setup button.sel:text-is('Bottom side')")
+            assert json.loads(get("/state"))["even"] == 3
+            tab("table")
+            bx = boxes()
+            assert sum(1 for x in bx if abs(x["y"] - bx[0]["y"]) < 2 and x["height"] < bx[0]["height"] * 1.5) == 2, bx   # 2 along the top
+            get("/act?opt=os&v=0"); get("/act?opt=es&v=0"); get("/act?newgame=1&np=4&life=40")
             pg.wait_for_timeout(1200)
 
             # Setup: Device section, then a new game with 6 players
@@ -546,7 +587,7 @@ def main():
             assert "Shown on display" not in pg.inner_text("#p-setup")
             assert "Chip temperature" in pg.inner_text("#p-setup") and "47 °C" in pg.inner_text("#p-setup")
             shot("7-setup")
-            plus = pg.locator("#p-setup .row:has-text('Players') button:has-text('+')")
+            plus = pg.locator("#p-setup .row:has(span.lbl:text-is('Players')) button:has-text('+')")
             plus.click()
             plus.click()
             pg.click("#p-setup button:has-text('Start new game')")
@@ -873,6 +914,65 @@ def main():
             pg.click("button[onclick^=gameB]")
             pg.wait_for_timeout(800)
             assert jst()["two"] is False
+
+            # Add a player mid-game (Game tab): tap the seat on the bigger table, name, life;
+            # everyone from that seat on moves one along with their life
+            get("/act?newgame=1&np=5&life=40")
+            for i, nm in enumerate(["Ann", "Bob", "Cy", "Dee", "Eli"]):
+                get("/act?p=%d&name=%s" % (i, nm))
+            get("/act?p=3&d=-3")
+            get("/act?opt=es&v=0")
+            pg.wait_for_timeout(1200)
+            pg.evaluate("setMe(3)")             # this phone is Dee (seat 4)
+            st = json.loads(get("/state"))
+            before = [(p["name"], p["life"]) for p in st["players"]]
+            tab("game")
+            pg.click("#p-game button:has-text('+ Add a player')")
+            pg.wait_for_selector("#sheet .smap")
+            assert pg.locator("#sheet .smap button").count() == 6
+            assert pg.inner_text("#sheet .smap button.sel").endswith("New player")     # at the end to start with
+            assert "Turn order: after Eli, before Ann" in pg.inner_text("#sheet")
+            pg.locator("#sheet .smap button").nth(2).click()      # between Bob and Cy
+            pg.wait_for_selector("#sheet button:has-text('Add player at seat 3')")
+            assert "Turn order: after Bob, before Cy" in pg.inner_text("#sheet")
+            assert "Table ends" in pg.inner_text("#sheet")        # for 6 players
+            pg.click("#sheet button:text-is('Both ends')")         # the preview follows
+            pg.wait_for_selector("#sheet button.sel:text-is('Both ends')")
+            m = [pg.locator("#sheet .smap button").nth(k).bounding_box() for k in range(6)]
+            assert m[5]["height"] > m[0]["height"] * 1.5 and m[2]["height"] > m[0]["height"] * 1.5, m
+            assert pg.inner_text("#sheet .smap button.sel").endswith("New player")      # still seat 3
+            pg.fill("#api", "Flo")
+            assert pg.inner_text("#apn") == "Flo"
+            pg.click("#sheet button:text-is('−5')")
+            assert pg.inner_text("#apl") == str(st["life0"] - 5)
+            shot("5b-add-player")
+            pg.click("#sheet button:has-text('Add player at seat 3')")
+            pg.wait_for_timeout(800)
+            st = json.loads(get("/state"))
+            after = [(p["name"], p["life"]) for p in st["players"]]
+            assert after == before[:2] + [("Flo", 35)] + before[2:], after
+            assert st["even"] == 1
+            assert pg.evaluate("me") == 4 and "Dee" in pg.inner_text("#p-game")      # this phone is still Dee
+            # another phone adds a player before Dee: this phone follows Dee by name
+            get("/act?addseat=0&name=Gus")
+            pg.wait_for_timeout(1500)
+            assert pg.evaluate("me") == 5
+            tab("me")
+            assert "Dee" in pg.inner_text("#mev .card .nm")
+            # a name already at the table is refused; a full table has no Add button
+            tab("game")
+            pg.click("#p-game button:has-text('+ Add a player')")
+            pg.fill("#api", "ann")
+            pg.click("#sheet button:has-text('Add player at seat')")
+            assert "already at the table" in asked[-1] and len(json.loads(get("/state"))["players"]) == 7
+            pg.click("#sheet button:text-is('Cancel')")
+            for _ in range(3):
+                get("/act?addseat=7")
+            pg.wait_for_timeout(1200)
+            assert pg.locator("#p-game button:has-text('+ Add a player')").count() == 0
+            assert pg.locator("#p-game button:has-text('Table full')").count() == 1
+            tab("setup")
+            assert pg.locator("#p-setup button:has-text('Table full')").count() == 1
             b.close()
     finally:
         srv.terminate()

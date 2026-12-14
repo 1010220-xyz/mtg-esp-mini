@@ -32,6 +32,13 @@
 #define STATS_MAX 40
 #define TEAM_COUNT 4
 #define CLOCK_CHOICES 7
+/* Table ends (how the seats sit round the table; the page draws it).
+   Odd player counts (cfg.odd_seat): 0 right end, 1 left end, 2 no ends
+   with the extra seat on top, 3 no ends with it on the bottom, 4 both
+   ends + top, 5 both ends + bottom (0..3 are the old "odd player sits").
+   Even counts (cfg.even_seat): 0 no ends, 1 both ends, 2 right end + top,
+   3 right end + bottom, 4 left end + top, 5 left end + bottom. */
+#define SEAT_CHOICES 6
 
 enum { EVT_LIFE = 0, EVT_CMD = 1, EVT_COUNTER = 2 };
 enum { RESULT_NONE = 0, RESULT_ELIMINATED, RESULT_SCOOPED, RESULT_WON };
@@ -54,8 +61,8 @@ typedef struct {
     uint8_t random_first;        /* random first player on a new game */
     uint8_t turn_tracker;
     uint8_t planechase;          /* show Planechase on the Table tab (was a spare byte: old saves read 0 = off) */
-    uint8_t odd_seat;            /* odd player count: where the extra seat goes, 0 right end, 1 left end, 2 top, 3 bottom (was a spare byte: old saves read 0) */
-    uint8_t spare[1];
+    uint8_t odd_seat;            /* odd player count: table ends, see SEAT_* below (was a spare byte: old saves read 0) */
+    uint8_t even_seat;           /* even player count: table ends, see SEAT_* below (was a spare byte: old saves read 0 = no ends) */
     int16_t start_life;
     int16_t spare2;
     char saved_names[SAVED_NAMES][NAME_LEN];   /* most recent first */
@@ -163,7 +170,8 @@ typedef struct {
     uint8_t turn_tracker, planechase, odd_seat;
     uint8_t enabled;             /* game B only: the second game is on */
     int16_t start_life;
-    uint8_t spare[2];
+    uint8_t even_seat;           /* was a spare byte: old saves read 0 = no ends */
+    uint8_t spare[1];
 } game_opts_t;
 
 extern settings_t cfg;
@@ -213,6 +221,7 @@ void set_day_night(int v);
 void rename_seat(int p, const char *name);
 void shuffle_seats(void);
 void swap_seats(int a, int b);          /* a player moves seats, with everything */
+bool insert_seat(int pos, int life);    /* a player joins mid-game at seat pos (0..players); false if full */
 void set_custom_name(int k, const char *name);  /* k 0..3; "" removes it */
 void set_commander(int p, int k, const char *name);   /* k 0 commander, 1 partner; "" clears */
 
