@@ -692,11 +692,10 @@ A. 0.1.22 test app: **joining a board's game works** (the user, 2026-12-22;
    Then: Leave and join again (still "This is me"); unplug the board (a
    yellow line shows; the game comes back by itself); the camera picture is
    upright and not stretched, also with the phone on its side.
-B. 0.1.21 (released), with internet. Plane pictures are the right way up (the
-   user, 2026-12-22). Still to check:
+B. 0.1.21 (released), with internet. Plane pictures are the right way up and
+   Planechase > Real die works (the user, 2026-12-22). Still to check:
    tap a card in Tools > Card lookup, a commander's name, and Planechase >
    Show full card. Each opens over the game and full screen stays on.
-   Planechase > Real die: tap each result, the cost goes up by 1.
 C. Offered, not decided: printed Wi-Fi code stickers for boards; going back to
    full screen by itself after a question popup; a file picker in the app.
 Confirmed on 0.1.20 (board, Android, iPhone): Full screen on Android, the
