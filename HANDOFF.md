@@ -48,6 +48,9 @@ https://github.com/1010220-xyz/mtg-esp-mini, branch `main`.
   doesn't work from the cloud workspace). If `MINI_VERSION` is already
   released or tagged, bump it to the next number and move the new
   changes under that version here.
+- Tests (the user's rule, 2026-12-22): run them a third time only if runs
+  one and two both failed. If the third fails too, stop and ask the user
+  whether to keep going. (`test_page.py` alone takes about 2.5 minutes.)
 - Update this file with every version. Suggest a new chat when one gets
   long, and offer to update this file first.
 
