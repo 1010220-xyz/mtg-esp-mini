@@ -570,7 +570,7 @@ tag is the same number with a v (`v0.1.04`).
   - Tested with the stand-in for Scryfall in `test_page.py`. **Works against the
     real Scryfall** (the user, on a 0.1.19 board, 2026-12-22).
 
-- 0.1.20: **released** 2026-12-22 (`-update.bin` 1,386,976 bytes, slot 1,966,080); phone results not in yet. For boards and the app; saved data kept.
+- 0.1.20: **released** 2026-12-22 (`-update.bin` 1,386,976 bytes, slot 1,966,080); on a board and the app, see Next steps. For boards and the app; saved data kept.
   - **Planechase: "Full card on Scryfall"** under each plane or phenomenon
     (the user's ask). planes.c has the printed names but only summaries of
     the rules, so the link opens the printed card in a new tab. Needs
@@ -589,8 +589,7 @@ tag is the same number with a v (`v0.1.04`).
     cards. Our own drawing: Wizards' fan policy doesn't allow their logos.
     `tools/make_icon.py` makes `icon.h` (served at `/icon.png` by the board
     and the app) and the Android app's icon, from one drawing.
-  - The board's `/icon.png` answer and the Android icon files compile; not
-    seen on a real board or phone yet.
+  - The board's `/icon.png` answer works (iPhone home screen icon).
   - Link checked in `test_page.py` with a stand-in. **Not tried against the
     real Scryfall yet.**
 
@@ -619,12 +618,14 @@ table7/README.md. Its version (`TABLE7_VERSION`) counts separately.
 
 ## Next steps
 
-000000. Install 0.1.20, then on a phone with internet: Setup > Game
-   options > Planechase on, Table tab > Full card on Scryfall: opens that
-   plane's own card. Same in the Android app (opens the phone's browser).
-   Full screen on an Android phone; on an iPhone, Add to Home Screen: the
-   ring icon shows and the game opens with no address bar. The app's new
-   icon on the Android host.
+000000. 0.1.20 is on a board and the Android app (the user, 2026-12-22).
+   Working, with the board hosting: Full screen on Android; on an iPhone the
+   home screen icon is right and the game opens with no address bar.
+   Seen: on Android a tapped card leaves full screen and opens a new tab;
+   on the iPhone it opens a window over the game with an X / back arrow.
+   Offered: show the card inside the page, and go back to full screen on
+   the next tap. Still to check: Planechase > Full card on Scryfall opens
+   that plane's own card.
 00000. Card lookup works on a 0.1.19 board (2026-12-22). Still to check
    against the real Scryfall: card lookup in the Android app (opens the
    phone's browser), and the 0.1.18 commander box: type, pick, Save.
