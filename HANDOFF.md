@@ -570,7 +570,7 @@ tag is the same number with a v (`v0.1.04`).
   - Tested with the stand-in for Scryfall in `test_page.py`. **Works against the
     real Scryfall** (the user, on a 0.1.19 board, 2026-12-22).
 
-- 0.1.20: pushed to `main` 2026-12-22, not built or released yet. For boards and the app; saved data kept.
+- 0.1.20: **released** 2026-12-22 (`-update.bin` 1,386,976 bytes, slot 1,966,080); phone results not in yet. For boards and the app; saved data kept.
   - **Planechase: "Full card on Scryfall"** under each plane or phenomenon
     (the user's ask). planes.c has the printed names but only summaries of
     the rules, so the link opens the printed card in a new tab. Needs
@@ -589,8 +589,8 @@ tag is the same number with a v (`v0.1.04`).
     cards. Our own drawing: Wizards' fan policy doesn't allow their logos.
     `tools/make_icon.py` makes `icon.h` (served at `/icon.png` by the board
     and the app) and the Android app's icon, from one drawing.
-  - Checked on a PC only: the .ino's `/icon.png` answer and the Android icon
-    files haven't been compiled yet.
+  - The board's `/icon.png` answer and the Android icon files compile; not
+    seen on a real board or phone yet.
   - Link checked in `test_page.py` with a stand-in. **Not tried against the
     real Scryfall yet.**
 
@@ -619,7 +619,7 @@ table7/README.md. Its version (`TABLE7_VERSION`) counts separately.
 
 ## Next steps
 
-000000. Build or release 0.1.20, then on a phone with internet: Setup > Game
+000000. Install 0.1.20, then on a phone with internet: Setup > Game
    options > Planechase on, Table tab > Full card on Scryfall: opens that
    plane's own card. Same in the Android app (opens the phone's browser).
    Full screen on an Android phone; on an iPhone, Add to Home Screen: the
