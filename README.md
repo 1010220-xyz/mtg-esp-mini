@@ -69,7 +69,7 @@ house Wi-Fi. Without it you can still save the name as typed.
 ### Card lookup
 
 Tools → **Card lookup**: type a few letters and up to six matching cards
-appear. Tap one to open it on Scryfall, or tap the last option to search
+appear. Tap one to see the card over the game, or tap the last option to search
 Scryfall for exactly what you typed. The phone needs internet for this too.
 
 ### Table ends
@@ -181,8 +181,10 @@ effect, because the board may be running from its second slot.
 - Two games on one board (Game A / Game B).
 - No Table Sync with other boards, because the phones are the controllers.
 - Interplanar Tunnel: you choose the next plane on the phone.
-- Planechase cards show a short summary. **Full card on Scryfall** under
-  each one opens the printed card (the phone needs internet). **How to
+- Planechase: the app rolls the planar die, or pick **Real die** and tap
+  what your own die shows. The roll cost goes up either way.
+- Planechase cards show a short summary. **Show full card** under
+  each one shows the printed card over the game (the phone needs internet). **How to
   play** at the top of the section explains the rules and buttons.
 - The hotspot is on by default, including while connected to home Wi-Fi
   (it can be set to turn off while on home Wi-Fi).

@@ -475,6 +475,27 @@ def planechase(h):
     assert pc["tunnel"] == [] and pc["cards"][0]["name"] == pick[1], pc
     h.get("/act?plane=new")
     assert h.j("/plane")["status"] == "New planar deck"
+    # a real die: the tapped face happens, and the cost goes up like a roll in the app
+    h.get("/act?plane=cost0")
+    name = h.j("/plane")["cards"][0]["name"]
+    h.get("/act?plane=die&c=0")
+    pc = h.j("/plane")
+    assert pc["cost"] == 1 and pc["status"] == "Blank" and pc["cards"][0]["name"] == name
+    h.get("/act?plane=die&c=1")
+    pc = h.j("/plane")
+    assert pc["cost"] == 2 and pc["status"].startswith("CHAOS!") and name in [c["name"] for c in pc["cards"]]
+    for bad in ("die", "die&c=3", "die&c=-1"):
+        h.get("/act?plane=" + bad)
+    assert h.j("/plane")["cost"] == 2
+    h.get("/act?plane=die&c=2")
+    pc = h.j("/plane")
+    assert pc["cost"] == 3 and name not in [c["name"] for c in pc["cards"]]
+    while not pc["cards"][0]["phen"]:              # no roll during a phenomenon
+        h.get("/act?plane=walk")
+        pc = h.j("/plane")
+    h.get("/act?plane=die&c=2")
+    assert h.j("/plane")["cost"] == pc["cost"] and h.j("/plane")["cards"] == pc["cards"]
+    h.get("/act?plane=new")
     for _ in range(300):                # lots of rolls and walks: nothing breaks
         h.get("/act?plane=roll")
         h.get("/act?plane=walk")

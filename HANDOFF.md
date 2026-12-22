@@ -593,6 +593,27 @@ tag is the same number with a v (`v0.1.04`).
   - Link checked in `test_page.py` with a stand-in. **Not tried against the
     real Scryfall yet.**
 
+- 0.1.21: not pushed, built or released yet. Page and game.cpp, for boards and the app; saved data kept.
+  - **Planechase: Real die** (the user's ask): pick it, then tap Blank, Chaos
+    or Planeswalk. Same effects and rising cost as a roll in the app
+    (`/act?plane=die&c=0|1|2` in game.cpp). Each phone remembers its choice
+    (`knobbyDie`).
+  - **Cards open over the game** (the user's pick: option 1 of two; a new tab
+    dropped Android out of full screen): picture, text, Turn picture, and an
+    "Open on Scryfall" link. Used by Card lookup, commander names and
+    Planechase ("Show full card"). "Search Scryfall for ..." still opens a tab.
+  - Uses the same search queue, limits and pause (`cmAsk`; all=2 = a whole
+    search). Cards a search already found aren't asked for again. Pictures
+    load only from Scryfall's own addresses. Commander names saved cut short
+    or typed by hand: exact card first, else one that starts that way.
+  - Planes: upright pictures are turned a quarter. **Which way up the real
+    pictures come is a guess until seen on a phone.**
+  - Code: `cvA`, `cvTap`, `cvCard`, `cvFind`, `cvOpen`, `cvPic` in page.h,
+    window `#cdv` (`#cv` is the life chart). Android's back button closes it.
+  - Not done (the user chose only option 1): going back to full screen by
+    itself after a question popup.
+  - Tested with a stand-in for Scryfall in `test_page.py`.
+
 ## 7" table display (table7/)
 
 **0.1.0: written, never compiled or run on the board** (2026-12-22). Read
@@ -623,9 +644,13 @@ table7/README.md. Its version (`TABLE7_VERSION`) counts separately.
    home screen icon is right and the game opens with no address bar.
    Seen: on Android a tapped card leaves full screen and opens a new tab;
    on the iPhone it opens a window over the game with an X / back arrow.
-   Offered: show the card inside the page, and go back to full screen on
-   the next tap. Still to check: Planechase > Full card on Scryfall opens
-   that plane's own card.
+   0.1.21 shows the card inside the page instead. Planechase > Full card
+   opened the right plane.
+000001. Build or release 0.1.21, then on phones with internet: tap a card in
+   Tools > Card lookup, a commander's name, and Planechase > Show full card.
+   Each opens over the game and full screen stays on. Check a plane's
+   picture is the right way up (Turn picture turns it), and the same in the
+   Android app.
 00000. Card lookup works on a 0.1.19 board (2026-12-22). Still to check
    against the real Scryfall: card lookup in the Android app (opens the
    phone's browser), and the 0.1.18 commander box: type, pick, Save.

@@ -362,6 +362,11 @@ def main():
                 head = {"Access-Control-Allow-Origin": "*"}
                 if scry["mode"] == "busy":
                     return r.fulfill(status=429, body="{}", headers=head)
+                m = re.match(r'!"(.*)" s:opca include:extras$', qs)      # Planechase: one card by its exact name
+                if m:
+                    return r.fulfill(status=200, content_type="application/json", headers=head, body=json.dumps({"object": "list", "data": [
+                        {"name": m.group(1), "type_line": "Plane \u2014 Test", "oracle_text": "Printed <b>text</b>.\nWhenever chaos ensues, test.",
+                         "scryfall_uri": "https://scryfall.com/card/opca/1/x", "image_uris": {"normal": "https://cards.scryfall.io/normal/p.jpg"}}]}))
                 assert lookup[0] or ("is:commander" in qs and "t:background" in qs), qs
                 assert not lookup[0] or "is:commander" not in qs, qs      # Card lookup: any card
                 fold = lambda t: unicodedata.normalize("NFD", t).encode("ascii", "ignore").decode().lower()
@@ -369,9 +374,28 @@ def main():
                 if not hit:
                     return r.fulfill(status=404, body='{"object":"error","status":404}', headers=head)
                 r.fulfill(status=200, content_type="application/json", headers=head,
-                          body=json.dumps({"object": "list", "data": [{"name": n, "type_line": t, "scryfall_uri": uris.get(n, "")} for n, t in hit]}))
+                          body=json.dumps({"object": "list", "data": [{"name": n, "type_line": t, "scryfall_uri": uris.get(n, ""), **more.get(n, {})} for n, t in hit]}))
             uris = {"Sol Ring": "https://scryfall.com/card/x/1/sol-ring?utm_source=api", "Solemn Simulacrum": "https://evil.example/"}
+            pics = {"normal": "https://cards.scryfall.io/normal/x.jpg"}
+            more = {"Sol Ring": {"mana_cost": "{1}", "oracle_text": "{T}: Add {C}{C}.", "image_uris": pics},
+                    "Solemn Simulacrum": {"power": "2", "toughness": "2", "image_uris": {"normal": "https://evil.example/x.jpg"}},
+                    "Atraxa, Praetors' Voice": {"image_uris": pics},
+                    "Esika, God of the Tree // The Prismatic Bridge": {"card_faces": [
+                        {"name": "Esika, God of the Tree", "type_line": "Legendary Creature", "image_uris": pics},
+                        {"name": "The Prismatic Bridge", "type_line": "Legendary Enchantment", "image_uris": pics}]}}
             pg.context.route("https://api.scryfall.com/**", fake_scryfall)
+            pg.context.route("https://cards.scryfall.io/**", lambda r: r.fulfill(status=200, content_type="image/svg+xml",
+                             body='<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680"><rect width="488" height="680" fill="#456"/><rect x="40" y="40" width="408" height="60" fill="#fff"/></svg>'))
+
+            def card_open(name):
+                """the card shows over the game, in this same tab; returns its text"""
+                pg.wait_for_selector("#cvb .cvt")
+                assert len(pg.context.pages) == 1 and pg.inner_text("#cvh b") == name, pg.inner_text("#cvh b")
+                return pg.inner_text("#cvb")
+
+            def card_close():
+                pg.click("#cvh button:has-text('Close')")
+                assert not pg.locator("#cdv").is_visible()
 
             # Card lookup lists matches while typing: any card, six at most, a plain search always last
             lookup[0] = True
@@ -393,11 +417,31 @@ def main():
             assert r[2][1] == uris["Sol Ring"] and r[1][1] == "https://scryfall.com/search?q=Solemn%20Simulacrum"   # only Scryfall links
             assert r[-1][1] == "https://scryfall.com/search?q=sol" and all(x[2] == "_blank" for x in r)
             shot("3a2-card-matches")
-            with pg.context.expect_page() as newtab:
-                pg.click("#clr a:has-text('Sol Ring')")
-            newtab.value.wait_for_load_state()
-            assert newtab.value.url == uris["Sol Ring"]
-            newtab.value.close()
+            pg.click("#fs")                              # a card keeps full screen
+            pg.wait_for_function("document.fullscreenElement")
+            pg.click("#clr a:has-text('Sol Ring')")
+            assert "{T}: Add {C}{C}." in card_open("Sol Ring") and len(scry["asked"]) == 1     # already had it
+            pg.wait_for_function("document.querySelector('.cvi img').naturalWidth==488")
+            pic = pg.locator(".cvi").bounding_box()
+            assert pic["height"] > pic["width"]
+            pg.click("#cvb button:has-text('Turn picture')")
+            pic = pg.locator(".cvi").bounding_box()
+            assert pic["height"] < pic["width"]
+            pg.click("#cvb button:has-text('Turn picture')")
+            assert pg.get_attribute("#cvb a:has-text('Open on Scryfall')", "href") == uris["Sol Ring"]
+            assert pg.evaluate("!!document.fullscreenElement")
+            pg.wait_for_timeout(1500)                    # stays through the page's refresh
+            card_close()
+            pg.click("#fs")
+            pg.wait_for_function("!document.fullscreenElement")
+            pg.click("#clr a:has-text('Solemn')")        # pictures only from Scryfall
+            assert "2/2" in card_open("Solemn Simulacrum") and pg.locator("#cvb img").count() == 0
+            assert pg.evaluate("appBack()") == 1 and not pg.locator("#cdv").is_visible()     # Android's back button
+            pg.fill("#cardq", "esika")
+            rows()
+            pg.click("#clr a:has-text('Esika')")
+            assert "The Prismatic Bridge" in card_open("Esika, God of the Tree // The Prismatic Bridge") and pg.locator(".cvi img").count() == 2
+            card_close()
             pg.fill("#cardq", "test number")
             r = rows()
             assert len(r) == 7 and r[-1][0].startswith("Search Scryfall for")
@@ -431,12 +475,30 @@ def main():
             link = pg.locator("#tbl .t").nth(1).locator(".cm a")
             assert link.inner_text() == "Atraxa, Praetors' Voice"
             life1 = json.loads(get("/state"))["players"][1]["life"]
-            with pg.context.expect_page() as newtab:
-                link.click()
-            card = newtab.value
-            card.wait_for_load_state()
-            assert card.url.startswith("https://scryfall.com/search?q=Atraxa"), card.url
-            card.close()
+            link.click()
+            card_open("Atraxa, Praetors' Voice")
+            pg.wait_for_function("document.querySelector('.cvi img').naturalWidth==488")
+            shot("3d0-card-over-game")
+            card_close()
+            lookup[0] = True                             # another phone: hasn't seen the card yet
+            pg.evaluate("()=>{CMC={};CVN={};}")
+            link.click()
+            card_open("Atraxa, Praetors' Voice")
+            card_close()
+            pg.evaluate("()=>{CMC={};CVN={};}")
+            scry["mode"] = "off"
+            link.click()
+            pg.wait_for_selector("#cvb:has-text('needs internet')")
+            scry["mode"] = "ok"
+            pg.click("#cvb button:has-text('Try again')")
+            card_open("Atraxa, Praetors' Voice")
+            card_close()
+            pg.evaluate("cvOpen('c','Homemade <i>Card','https://scryfall.com/search?q=x')")   # typed by hand
+            pg.wait_for_selector("#cvb:has-text('no card with that name')")
+            assert pg.inner_text("#cvh b") == "Homemade <i>Card"
+            card_close()
+            pg.evaluate("()=>{CMC={};CVN={};}")
+            lookup[0] = False
             pg.wait_for_timeout(300)
             assert json.loads(get("/state"))["players"][1]["life"] == life1
             assert not pg.locator("#sheet").is_visible()
@@ -798,19 +860,42 @@ def main():
             assert pg.locator("#pchow ul").is_visible() and "first roll each turn is free" in pg.inner_text("#pchow")
             shot("6b-planechase-how-to")
             pg.click("#pchow summary")
+            # a real die: tap what it shows; the cost goes up
+            get("/act?plane=new")
+            get("/act?plane=cost0")
+            assert pg.locator("#rdie").count() == 0
+            pg.click("#pc button:has-text('Real die')")
+            assert pg.locator("#pc button:has-text('Roll (cost')").count() == 0
+            pg.click("#rdie button:has-text('Blank')")
+            pg.wait_for_selector("#pc:has-text('This roll costs 1')")
+            pg.click("#rdie button:has-text('Chaos')")
+            pg.wait_for_selector("#pc:has-text('This roll costs 2')")
+            assert "CHAOS!" in pg.inner_text("#pc .res")
+            shot("6d-real-die")
+            pg.reload()                                  # this phone remembers it
+            pg.wait_for_selector("#rdie")
+            pg.click("#rdie button:has-text('Planeswalk')")
+            pg.wait_for_function("document.querySelector('#pc .res').textContent.includes('Planeswalked from')||document.querySelector('#pc .res').textContent.includes('two planes')")
+            assert json.loads(get("/plane"))["cost"] == 3
+            pg.click("#pc button:has-text('App rolls')")
+            pg.wait_for_selector("#pc button:has-text('Roll (cost 3)')")
             # each card links to its printed card on Scryfall
             names = [c["name"] for c in json.loads(get("/plane"))["cards"]]
-            links = pg.locator("#pc .plane a:has-text('Full card on Scryfall')")
+            links = pg.locator("#pc .plane a:has-text('Show full card')")
             assert links.count() == len(names)
             for k, n in enumerate(names):
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(links.nth(k).get_attribute("href")).query)["q"]
                 assert q == ['!"%s" s:opca include:extras' % n], q
             q = pg.evaluate("""()=>{const d=document.createElement('div');d.innerHTML=`<a href="${esc(PSF("Norn's Dominion"))}">x</a>`;return d.firstChild.href;}""")
             assert urllib.parse.parse_qs(urllib.parse.urlparse(q).query)["q"] == ['!"Norn\'s Dominion" s:opca include:extras'], q
-            with pg.context.expect_page() as pop:
-                links.first.click()
-            assert pop.value.url.startswith("https://scryfall.com/search?q=!"), pop.value.url
-            pop.value.close()
+            links.first.click()
+            assert "Printed <b>text</b>." in card_open(names[0])
+            pg.wait_for_function("document.querySelector('.cvi img').naturalWidth==488")
+            pic = pg.locator(".cvi").bounding_box()
+            assert pic["width"] > pic["height"]          # planes are sideways: turned to read
+            pg.wait_for_timeout(5500)                    # stays through Planechase's refresh
+            pg.screenshot(path=os.path.join(shots, "6c-plane-card.png")) if shots else None
+            card_close()
             pg.click("#pc button:has-text('Counters')")
             pg.wait_for_timeout(300)
             shot("6a-table-planechase")

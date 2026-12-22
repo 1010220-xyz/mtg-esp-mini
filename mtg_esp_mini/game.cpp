@@ -1879,9 +1879,13 @@ void planes_op(const char *op, int arg)
     c = gs.in_play[0];
     if (strcmp(op, "new") == 0) {
         planes_new_deck();
-    } else if (strcmp(op, "roll") == 0) {
+    } else if (strcmp(op, "roll") == 0 || strcmp(op, "die") == 0) {   /* die: a real die, arg = its face */
         uint32_t r = plat_random() % 6;
         int face = r == 0 ? 2 : r == 1 ? 1 : 0;     /* one planeswalk, one chaos, four blank */
+        if (op[0] == 'd') {
+            if (arg < 0 || arg > 2) return;
+            face = arg;
+        }
         if ((c >= 0 && plane_cards[c].phenomenon) || gs.tunnel_n) return;
         planes_roll_cost();
         gs.rolls_this_turn++;

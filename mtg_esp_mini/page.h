@@ -89,6 +89,12 @@ select,input{padding:8px;border-radius:8px;border:0;font-size:16px}
 .res{font-size:20px;font-weight:700;min-height:26px;color:#ffc93c;text-align:center;margin-top:6px;white-space:pre-line}
 #sheet{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:5}
 #sh{position:absolute;left:0;right:0;bottom:0;max-height:88%;overflow:auto;background:#15151f;border-radius:16px 16px 0 0;padding:12px}
+/* a card shown over the game (cvOpen) */
+#cdv{display:none;position:fixed;inset:0;overflow:auto;-webkit-overflow-scrolling:touch;background:rgba(0,0,0,.75);z-index:6;padding:10px 10px 24px}
+#cvb{max-width:520px;margin:0 auto;background:#15151f;border-radius:14px;padding:0 12px 14px}
+#cvh{display:flex;justify-content:space-between;align-items:center;gap:10px;position:sticky;top:-10px;background:#15151f;padding:12px 0 8px;z-index:1}#cvh b{font-size:18px;min-width:0;overflow-wrap:anywhere}
+.cvi{position:relative;margin:0 auto 8px}.cvi img{position:absolute;left:50%;top:50%;border-radius:4.5%/3.3%}
+.cvt{margin:10px 0;line-height:1.45;font-size:15px}.cvt i{display:block;opacity:.75;font-size:13px;margin:2px 0 6px}.cvt div{white-space:pre-line}
 #sh h3{color:#80cbc4;font-size:15px;margin:10px 0 4px}
 .g{display:grid;grid-template-columns:1fr auto 44px auto;gap:6px;align-items:center;font-size:14px;margin:4px 0}
 .g b{text-align:center}.g button{padding:6px 12px}
@@ -136,12 +142,13 @@ canvas{width:100%;background:#0b0b16;border-radius:8px}
 <div id="p-plane" class="sec" style="display:none"><h3>Planechase <span style="opacity:.6;font-size:12px">(shared deck)</span></h3>
 <details id="pchow"><summary>How to play</summary><ul>
 <li>Play Magic as usual. The plane showing affects <b>everyone</b>. On its card, "you" is the player whose turn it is.</li>
-<li>In your main phase, with nothing waiting to resolve, you may tap <b>Roll</b>. The first roll each turn is free, the second costs 1 mana, the third 2, and so on. The button shows the cost; pay it from your own lands.</li>
+<li>In your main phase, with nothing waiting to resolve, you may tap <b>Roll</b>. The first roll each turn is free, the second costs 1 mana, the third 2, and so on. The cost is shown; pay it from your own lands.</li>
+<li>Using a real planar die? Pick <b>Real die</b>, roll it, then tap what it shows. The cost goes up the same way. With a normal six-sided die, agree first: say 1 is chaos, 6 is planeswalk, the rest are blank.</li>
 <li><b>Blank</b> (4 in 6): nothing happens.</li>
 <li><b>CHAOS!</b> (1 in 6): do the yellow CHAOS line. The player who rolled makes the choices.</li>
 <li><b>Planeswalk</b> (1 in 6): the next card replaces this one by itself. Do anything it says happens when you arrive.</li>
 <li><b>Phenomenon</b>: a one-time event. Do what it says, then tap <b>Resolve</b> to move on.</li>
-<li>Tap <b>Planeswalk</b> only when a card tells you to. Use <b>Counters</b> for planes that collect them.</li>
+<li>Tap the <b>Planeswalk</b> button beside or below the roll only when a card tells you to. Use <b>Counters</b> for planes that collect them.</li>
 <li>The roll cost goes back to 0 when the turn is passed here. If you don't track turns, tap <b>Reset roll cost</b>.</li>
 </ul></details><div id="pc"></div></div>
 
@@ -170,6 +177,7 @@ canvas{width:100%;background:#0b0b16;border-radius:8px}
 <div id="ota" class="hint" style="text-align:left;margin:4px 0"></div><div id="ghl"></div></div>
 
 <div id="sheet" onclick="if(event.target.id=='sheet'){if(kind=='b')bCancel();else closeS();}"><div id="sh"></div></div>
+<div id="cdv" onclick="if(event.target.id=='cdv')cvClose()"><div id="cvb"></div></div>
 <script>
 const CN=["Cmdr tax","Partner tax","Poison","Experience","Energy","Storm","Treasure","City's Blessing","Rad","Speed"];
 /* counter k's name: built in, or one the table named (S.cn, slots 10..13) */
@@ -183,7 +191,7 @@ const UX=[[1],[2,3],[4,5],[5,6],[7],[7,8],[8],[9],[9],[1]];
 /* a seat's commander (and partner, when partner is on) as Scryfall links, or '' */
 const SF=n=>'https://scryfall.com/search?q='+encodeURIComponent(n);
 function cmdrs(p){return ((p.cm||[]).filter((n,k)=>n&&(k==0||p.pt)));}
-function cmdrLinks(p){return cmdrs(p).map(n=>`<a href="${SF(n)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${esc(n)}</a>`).join(' + ');}
+function cmdrLinks(p){return cmdrs(p).map(n=>cvA('c',n,SF(n),'',esc(n))).join(' + ');}
 const RN=['None','Eliminated','Scooped','Won'],TN=['–','A','B','C','D'],CLK=[0,10,15,20,25,30,45];
 /* Seat positions on a 320x240 table: [x,y,w,h]. Seat 1 is top left, then
    clockwise (along the top, down the right, back along the bottom). */
@@ -424,14 +432,19 @@ function drawMana(){$('mana').innerHTML='<div class="mana">'+MC.map((c,k)=>`<div
  '</div><div class="row" style="justify-content:center;margin-top:6px"><button onclick="mana=[0,0,0,0,0,0];mn(0,0)">Empty pool</button></div>';}
 function mn(k,d){mana[k]=Math.max(0,mana[k]+d);SS('knobbyMana',JSON.stringify(mana));drawMana();}
 /* the printed card on Scryfall (needs internet): this exact name in the Planechase Anthology planes set */
-const PSF=n=>SF('!"'+n+'" s:opca include:extras');
+const PSQ=n=>'!"'+n+'" s:opca include:extras',PSF=n=>SF(PSQ(n));
 function plane(op){(op?fetch('/act?plane='+op):Promise.resolve()).then(()=>fetch('/plane')).then(r=>r.json()).then(j=>{PC=j;drawPlane();});}
+/* this phone's choice: the app rolls the planar die, or a real die's result is tapped in (the cost counts up either way) */
+let RD=LS('knobbyDie','0')=='1';
+function realDie(v){RD=!!v;SS('knobbyDie',v?'1':'0');drawPlane();}
 function drawPlane(){if(!PC)return;const c0=PC.cards[0],ph=c0&&c0.phen;
- let h=PC.cards.map(c=>`<div class="plane"><b>${esc(c.name)}</b><i>${esc(c.type)}</i><p>${esc(c.text)}</p>${c.chaos?'<p class="ch">CHAOS: '+esc(c.chaos)+'</p>':''}<p><a href="${esc(PSF(c.name))}" target="_blank" rel="noopener" style="color:#80cbc4;display:inline-block;padding:6px 0">Full card on Scryfall</a> <span style="opacity:.6;font-size:12px">(needs internet)</span></p></div>`).join('');
+ let h=PC.cards.map(c=>`<div class="plane"><b>${esc(c.name)}</b><i>${esc(c.type)}</i><p>${esc(c.text)}</p>${c.chaos?'<p class="ch">CHAOS: '+esc(c.chaos)+'</p>':''}<p>${cvA('p',c.name,PSF(c.name),' style="color:#80cbc4;display:inline-block;padding:6px 0"','Show full card')} <span style="opacity:.6;font-size:12px">(needs internet)</span></p></div>`).join('');
  if(PC.tunnel&&PC.tunnel.length)h+='<div class="row">'+PC.tunnel.map(t=>`<button class="go" onclick="plane('pick&c=${t[0]}')">${esc(t[1])}</button>`).join('')+'</div>';
  h+=`<div class="res" style="font-size:15px">${esc(PC.status)}</div><div class="row">
- <button class="go ${ph?'dim':''}" onclick="${ph?'':'plane(\'roll\')'}">Roll (cost ${PC.cost})</button>
- <button onclick="if(${ph?1:0}||confirm('Planeswalk away?'))plane('walk')">${ph?'Resolve':'Planeswalk'}</button>
+ <span class="lbl">Planar die</span><button class="${RD?'':'sel'}" onclick="realDie(0)">App rolls</button><button class="${RD?'sel':''}" onclick="realDie(1)">Real die</button></div>`;
+ if(RD)h+=`<p class="hint" style="text-align:left;margin:4px 0">${ph?'No roll during a phenomenon: tap Resolve.':`This roll costs <b>${PC.cost}</b>. Roll your die, then tap what it shows:`}</p><div class="row" id="rdie">${[['Blank',0],['Chaos',1],['Planeswalk',2]].map(x=>`<button class="go ${ph?'dim':''}" onclick="${ph?'':`plane('die&c=${x[1]}')`}">${x[0]}</button>`).join('')}</div>`;
+ h+=`<div class="row">${RD?'':`<button class="go ${ph?'dim':''}" onclick="${ph?'':`plane('roll')`}">Roll (cost ${PC.cost})</button>`}
+ <button onclick="if(${ph?1:0}||confirm('Planeswalk away?'))plane('walk')">${ph?'Resolve':RD?'Planeswalk without a roll':'Planeswalk'}</button>
  ${PC.stairs?'<button onclick="plane(\'bottom\')">Bottom it</button>':''}</div>
  <div class="row"><button onclick="plane('ctr')">Counters: ${PC.ctr}</button><button onclick="plane('ctr0')">Clear counters</button>
  <button onclick="plane('cost0')">Reset roll cost</button><button class="warn" onclick="if(confirm('Shuffle a new planar deck?'))plane('new')">New deck</button></div>`;
@@ -655,7 +668,8 @@ function seatSend(q){q.reduce((a,x)=>a.then(()=>fetch('/act?'+x)),Promise.resolv
 function closeS(){open=-1;kind='';SW=null;$('sheet').style.display='none';}
 /* the Android app's back button: closes an open window, else goes to the
    Table tab. 0 = already there (the app then asks for a second press) */
-function appBack(){if($('sheet').style.display=='block'){if(kind=='b')bCancel();else{AP=null;closeS();}return 1;}
+function appBack(){if($('cdv').style.display=='block'){cvClose();return 1;}
+ if($('sheet').style.display=='block'){if(kind=='b')bCancel();else{AP=null;closeS();}return 1;}
  if(tab!='table'){setTab('table');return 1;}window.scrollTo(0,0);return 0;}
 function showS(h,keep){const st=$('sh').scrollTop;$('sh').innerHTML=h;$('sheet').style.display='block';if(keep)$('sh').scrollTop=st;}
 function sheet(i,keep){if(!S||!S.players[i])return;open=i;kind='p';const p=S.players[i];
@@ -737,20 +751,21 @@ const cmKey=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').r
 function cmCut(n){n=n.split(' // ')[0];const b=t=>new TextEncoder().encode(t).length;
  while(b(n)>39)n=n.includes(' ')?n.slice(0,n.lastIndexOf(' ')).replace(/[ ,&-]+$/,''):n.slice(0,-1);return n;}
 function cmOk(k){const e=$('cmi'+k),v=e?e.value.trim():'';return !v||v==CMV[k];}
-/* all=1 (Tools > Card lookup): any card, not only commanders */
-function cmAsk(q,all){const key=(all?'*':'')+q;if(CMC[key])return Promise.resolve(CMC[key]);
+/* all=1 (Tools > Card lookup): any card, not only commanders. all=2: q is a whole Scryfall search */
+function cmAsk(q,all){const key=(all==2?'#':all?'*':'')+q;if(CMC[key])return Promise.resolve(CMC[key]);
  const off={st:'off',list:[]};
  const go=()=>{if(CMC[key])return CMC[key];if(Date.now()<CMX)return off;CMN=Date.now()+600;
   const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);
-  const u=(all?'':'(is:commander or t:background) ')+q.split(' ').map(w=>'name:"'+w+'"').join(' ');
+  const u=all==2?q:(all?'':'(is:commander or t:background) ')+q.split(' ').map(w=>'name:"'+w+'"').join(' ');
   return F0('https://api.scryfall.com/cards/search?unique=cards&order=edhrec&q='+encodeURIComponent(u),{signal:c.signal}).then(r=>{
    if(r.status==404)return {data:[]};             /* Scryfall's answer for no matches */
    if(r.status==429)CMX=Date.now()+30000;
    if(!r.ok)throw 0;return r.json();}).then(j=>{
-   const l=(j.data||[]).map(x=>({n:String(x.name||''),t:String(x.type_line||'').split(' // ')[0],u:String(x.scryfall_uri||'')})).filter(x=>x.n);
+   const l=(j.data||[]).map(x=>({n:String(x.name||''),t:String(x.type_line||'').split(' // ')[0],u:String(x.scryfall_uri||''),c:cvCard(x)})).filter(x=>x.n);
+   if(all!=2)l.forEach(x=>CVN[x.n]=x);
    /* names that start with the typing first, then the most played */
    const a=l.filter(x=>cmKey(x.n).startsWith(q)),b=l.filter(x=>!cmKey(x.n).startsWith(q));
-   if(all)a.sort((x,y)=>clSame(y,q)-clSame(x,q));   /* the exact name on top: "Opt" before "Opt..." */
+   if(all==1)a.sort((x,y)=>clSame(y,q)-clSame(x,q));   /* the exact name on top: "Opt" before "Opt..." */
    return CMC[key]={st:l.length?'list':'none',list:a.concat(b)};}).catch(()=>off).finally(()=>clearTimeout(t));};
  return CMP=CMP.then(()=>new Promise(d=>setTimeout(d,Math.max(0,CMN-Date.now())))).then(go);}
 function cmFind(k){const q=cmKey($('cmi'+k).value);if(!q){CMS[k]={st:'none',list:[]};cmDraw(k);return Promise.resolve();}
@@ -782,8 +797,43 @@ function cmdrSave(i){const bad=[0,1].filter(k=>$('cmi'+k)&&!cmOk(k));
   const x=s.list.find(x=>[x.n,x.n.split(' // ')[0],cmCut(x.n)].some(n=>cmKey(n)==q));if(x)cmSet(k,x.n);});})).then(()=>{
   if(kind!='k'||open!=i)return;
   if([0,1].every(cmOk))cmdrSave(i);else $('cmmsg').textContent='Not saved yet: pick the card from the list first.';});}
+/* ---------- a card over the game: picture and text from Scryfall, so nobody leaves the page (or full screen) ----------
+   Used by Card lookup, commander names (kind 'c') and Planechase (kind 'p'). Cards already found by a search
+   are kept (CVN), so they need no second request. The link itself still goes to Scryfall if held. */
+let CVN={},CVK=0,CVD=null,CVR=[];
+const cvU=x=>x.u.startsWith('https://scryfall.com/')?x.u:SF(x.n);
+const cvA=(k,n,u,c,t)=>`<a href="${esc(u)}" target="_blank" rel="noopener" data-k="${k}" data-c="${esc(n)}"${c} onclick="return cvTap(event,this)">${t}</a>`;
+function cvTap(e,a){e.stopPropagation();cvOpen(a.dataset.k,a.dataset.c,a.href);return false;}
+/* what's kept of Scryfall's answer: pictures (its own only) and each face's text */
+function cvCard(x){const f=x.card_faces&&x.card_faces.length?x.card_faces:[x],im=(x.image_uris?[x]:f).map(y=>y.image_uris&&String(y.image_uris.normal||'')).filter(u=>/^https:\/\/[a-z0-9-]+\.scryfall\.(io|com)\//.test(u));
+ return {im,f:f.map(y=>({n:String(y.name||''),m:String(y.mana_cost||''),t:String(y.type_line||x.type_line||''),o:String(y.oracle_text||''),
+  p:y.power!=null?y.power+'/'+y.toughness:y.loyalty!=null?'Loyalty '+y.loyalty:y.defense!=null?'Defense '+y.defense:''}))};}
+function cvFind(k,n){if(k=='p')return cmAsk(PSQ(n),2).then(r=>r.st=='list'?r.list[0]:r.st);
+ if(CVN[n])return Promise.resolve(CVN[n]);
+ const q=cmKey(n);if(!q)return Promise.resolve('none');
+ /* a commander's saved name can be cut short or typed by hand: the exact card, else one that starts that way */
+ return cmAsk(q,1).then(r=>r.st!='list'?r.st:r.list.find(x=>clSame(x,q))||r.list.find(x=>cmKey(x.n).startsWith(q))||'none');}
+function cvClose(){CVK++;CVD=null;$('cdv').style.display='none';$('cvb').innerHTML='';}
+function cvOpen(k,n,u){const id=++CVK,link=(u,t)=>`<p><a href="${esc(u)}" target="_blank" rel="noopener" style="color:#80cbc4">${t}</a></p>`;
+ const show=(t,h)=>{$('cvb').innerHTML=`<div id="cvh"><b>${esc(t)}</b><button onclick="cvClose()">Close</button></div>`+h;$('cdv').style.display='block';$('cdv').scrollTop=0;};
+ show(n,'<p>Getting the card from Scryfall…</p>');
+ cvFind(k,n).then(x=>{if(id!=CVK)return;                /* closed, or another card opened */
+  if(x=='off'){CVD=[k,n,u];return show(n,'<p>Can\'t get the card from Scryfall. This phone needs internet: mobile data on, or the house Wi-Fi.</p><button class="go" onclick="cvOpen(...CVD)">Try again</button>');}
+  if(typeof x=='string')return show(n,'<p>Scryfall has no card with that name.</p>'+link(u,'Search on Scryfall'));
+  CVR=[];
+  show(x.n,x.c.im.map((s,j)=>`<div class="cvi" id="cvi${j}" style="display:none"><img alt="" src="${esc(s)}" onload="cvPic(${j})"></div>`).join('')+
+   (x.c.im.length?'<div class="row" style="justify-content:center"><button onclick="cvTurn()">Turn picture</button></div>':'')+
+   x.c.f.map(f=>`<div class="cvt"><b>${esc(f.n)}</b> ${esc(f.m)}<i>${esc(f.t)}${f.p?' · '+esc(f.p):''}</i><div>${esc(f.o)}</div></div>`).join('')+link(cvU(x),'Open on Scryfall'));
+ });}
+/* Planes are printed sideways: an upright picture of one is turned. "Turn picture" turns any card a quarter */
+function cvPic(j,t){const b=$('cvi'+j),i=b&&b.firstChild;if(!i||!i.naturalWidth)return;const w=i.naturalWidth,h=i.naturalHeight;
+ if(CVR[j]==null)CVR[j]=h>w&&/^(Plane|Phenomenon)\b/.test($('cvb').querySelector('.cvt i').textContent)?1:0;
+ if(t)CVR[j]=(CVR[j]+1)%4;
+ const s=CVR[j]%2,W=s?h:w,H=s?w:h;b.style.cssText=`max-width:${W>H?496:340}px;aspect-ratio:${W}/${H}`;
+ i.style.width=(s?100*w/h:100)+'%';i.style.transform=`translate(-50%,-50%) rotate(${90*CVR[j]}deg)`;}
+function cvTurn(){document.querySelectorAll('.cvi').forEach((b,j)=>cvPic(j,1));}
 /* Tools > Card lookup: up to 6 matching cards while typing (same search as the commander
-   box), each a link to its own page, and always last a plain Scryfall search for the text */
+   box), each opens over the game (cvOpen), and always last a plain Scryfall search for the text */
 let CLT=0;
 const clSame=(x,q)=>x.n.split(' // ').concat(x.n).some(n=>cmKey(n)==q)?1:0;
 function clType(){clearTimeout(CLT);const q=cmKey($('cardq').value);if(q.length<3){clDraw(null);return;}
@@ -794,7 +844,7 @@ function clDraw(s){const v=$('cardq').value.trim(),st=s&&s.st,to=(u,c,t)=>`<a hr
  if(st=='wait')h='<p>Searching Scryfall…</p>';
  else if(st=='off')h='<p>Can\'t get the list from Scryfall. This phone needs internet: mobile data on, or the house Wi-Fi.</p><button onclick="clFind()">Try again</button>';
  else if(st=='none')h='<p>No card with that name.</p>';
- else if(st=='list')h=s.list.slice(0,6).map(x=>to(x.u.startsWith('https://scryfall.com/')?x.u:SF(x.n),'',esc(x.n)+`<small>${esc(x.t)}</small>`)).join('');
+ else if(st=='list')h=s.list.slice(0,6).map(x=>cvA('c',x.n,cvU(x),'',esc(x.n)+`<small>${esc(x.t)}</small>`)).join('');
  if(v)h+=to(SF(v),' class="all"',`Search Scryfall for “${esc(v)}”`);
  $('clr').innerHTML=h;}
 function colorSheet(i){open=i;kind='c';const p=S.players[i];
