@@ -31,12 +31,13 @@ import java.util.List;
 
 /**
  * Start screen (how should players join?), then the same page every
- * player gets, with a small bar for the join codes and stopping.
+ * player gets. Join codes and "Stop hosting" are links at the top of the
+ * page; a line above it shows only when something needs attention.
  */
 public class MainActivity extends Activity {
     private static final int BG = 0xFF0D0D12, ASK_WIFI = 1, ASK_HOTSPOT = 2;
 
-    private LinearLayout root, bar, start;
+    private LinearLayout root, start;
     private TextView status, startMsg;
     private WebView web;
     private boolean showing;                   /* the game page is loaded */
@@ -50,17 +51,10 @@ public class MainActivity extends Activity {
             return in;
         });
 
-        bar = new LinearLayout(this);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(dp(10), 0, dp(6), 0);
         status = text("", 13);
-        bar.addView(status, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        bar.addView(button("Join codes", v -> web.loadUrl(local("/join"))));
-        bar.addView(button("Stop", v -> new AlertDialog.Builder(this)
-                .setMessage("Stop hosting? Everyone is disconnected. The game is saved.")
-                .setPositiveButton("Stop hosting", (d, w) -> stopService(new Intent(this, HostService.class)))
-                .setNegativeButton("Cancel", null).show()));
-        root.addView(bar);
+        status.setTextColor(0xFFFFD54F);
+        status.setPadding(dp(10), dp(6), dp(10), dp(6));
+        root.addView(status);
 
         start = column();
         start.setGravity(Gravity.CENTER);
@@ -110,20 +104,28 @@ public class MainActivity extends Activity {
 
     private void show() {
         boolean on = HostService.running;
-        bar.setVisibility(on ? View.VISIBLE : View.GONE);
+        String s = HostService.message;
+        if (HostService.ip.isEmpty()) s = (s.isEmpty() ? "" : s + "\n") + "Waiting for a network…";
+        status.setText(s);
+        status.setVisibility(on && !s.isEmpty() ? View.VISIBLE : View.GONE);
         web.setVisibility(on ? View.VISIBLE : View.GONE);
         start.setVisibility(on ? View.GONE : View.VISIBLE);
         startMsg.setText(HostService.message);
         if (on) {
-            String s = HostService.ip.isEmpty() ? "Waiting for a network…" : "http://" + HostService.ip + ":" + HostService.port;
-            if (!HostService.message.isEmpty()) s = HostService.message + "\n" + s;
-            status.setText(s);
             if (!showing) { web.clearHistory(); web.loadUrl(local("/join")); }
         } else if (showing) web.loadUrl("about:blank");
         showing = on;
     }
 
     private static String local(String path) { return "http://127.0.0.1:" + HostService.port + path; }
+
+    private void askStop() {
+        new AlertDialog.Builder(this)
+                .setMessage("Stop hosting? Everyone is disconnected. The game is saved.")
+                .setPositiveButton("Stop hosting", (d, w) -> stopService(new Intent(this, HostService.class)))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
 
     /* ---------- starting ---------- */
     private void ask(boolean hotspot) {
@@ -187,11 +189,13 @@ public class MainActivity extends Activity {
         web.setBackgroundColor(BG);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);          /* remembers "This is me" */
+        web.getSettings().setUserAgentString(web.getSettings().getUserAgentString() + " MTGESPHost");   /* page.h adds "Stop hosting" */
         web.setWebChromeClient(new WebChromeClient());         /* the page's questions (confirm, prompt) */
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
                 if ("127.0.0.1".equals(u.getHost())) return false;
+                if ("mtgesp".equals(u.getScheme())) { askStop(); return true; }
                 if ("http".equals(u.getScheme()) || "https".equals(u.getScheme())) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, u)); }      /* card lookup: the real browser */
                     catch (RuntimeException e) { startMsg.setText(""); }

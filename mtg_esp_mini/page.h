@@ -23,6 +23,13 @@ nav{display:flex;gap:4px;padding:6px 6px 0;background:#15151f;position:sticky;to
 nav button{flex:1;border-radius:10px 10px 0 0;padding:9px 0;font-size:14px;background:#22222f}
 nav button.on{background:#2e6b8a}
 #tbl{position:relative;margin:6px auto;width:98%}
+/* #top holds the title row and the tabs. Phone on its side: both share one slim row, so the table gets the height (LAND in the script is the same test) */
+#top{display:contents}#hl{display:flex;gap:16px}#hl a{padding:4px 0}
+@media(orientation:landscape) and (max-height:520px) and (min-width:560px){
+#top{display:flex;align-items:stretch;position:sticky;top:0;z-index:3;background:#15151f}
+nav{flex:1;order:1;position:static;padding:4px 0 0 6px}nav button{padding:6px 0}
+header{order:2;padding:0 12px;gap:12px}header b{display:none}#gsw button{padding:4px 10px}
+#tbl{margin:3px auto}.card .big{font-size:min(36vw,38vh)}}
 .t{position:absolute;border:1px solid #000;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .t.out{opacity:.35}.t.me{box-shadow:inset 0 0 0 3px #fff}
 .t .n{position:absolute;top:3px;left:0;right:0;text-align:center;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
@@ -93,8 +100,8 @@ canvas{width:100%;background:#0b0b16;border-radius:8px}
 .smap.pick button:not(.sel){outline:2px solid #80cbc4;outline-offset:-5px}
 #swt{font-size:15px;margin:4px 0;min-height:36px}
 </style></head><body>
-<header><b>MTG-ESP Mini</b><span id="gsw"></span><a id="wl" href="/wifi">Wi-Fi</a></header>
-<nav id="nav"><button data-t="table">Table</button><button data-t="me">Me</button><button data-t="game">Game</button><button data-t="tools">Tools</button><button data-t="setup">Setup</button></nav>
+<div id="top"><header><b>MTG-ESP Mini</b><span id="gsw"></span><span id="hl"><a id="wl" href="/wifi">Wi-Fi</a></span></header>
+<nav id="nav"><button data-t="table">Table</button><button data-t="me">Me</button><button data-t="game">Game</button><button data-t="tools">Tools</button><button data-t="setup">Setup</button></nav></div>
 
 <div id="p-table"><div id="tbl"></div><div id="rotb"></div><p class="hint">Tap left of a life total for −1, right of it for +1. Tap the number for damage, counters, name, colour and result. Tap the timer bar to pass the turn.</p></div>
 <div id="p-me"><div id="mev"></div></div>
@@ -286,11 +293,14 @@ function tileTap(e,i){const t=e.currentTarget,l=t.querySelector('.l');if(!l)retu
  const f=document.createElement('div');f.className='fl';
  f.style.cssText=d<0?`left:0;width:${lr.left-tr.left}px`:`right:0;width:${tr.right-lr.right}px`;t.appendChild(f);
  act('p='+i+'&d='+d);}
+const LAND=matchMedia('(orientation:landscape) and (max-height:520px) and (min-width:560px)');
 function drawTable(){const n=S.players.length,tb=$('tbl'),fl=rotOn(LY(n),n);
  /* turned round: every seat moves to the opposite side (180 degrees), text stays upright, still clockwise */
  const lay=fl?LY(n).map(r=>[320-r[0]-r[2],r[3]>=240?0:120-r[1],r[2],r[3]]):LY(n);
  $('rotb').innerHTML=n>1?`<span>${fl?(rot=='me'?'Your side':'Turned round'):'Standard view'}</span><button onclick="rotTap()">⟲ Rotate table</button>`:'';
- const W=tb.clientWidth,H=Math.round(Math.min(W*0.9,innerHeight*0.6)),ST=n>1?36:0;tb.style.height=H+'px';
+ const W=tb.clientWidth,land=LAND.matches,
+  /* on its side: everything below the tabs, so the whole table fits the screen */
+  H=Math.round(land?Math.max(170,innerHeight-tb.offsetTop-4):Math.min(W*0.9,innerHeight*0.6)),ST=n>1?(land?30:36):0;tb.style.height=H+'px';
  let h='',sl=0,sr=W;lay.forEach(r=>{if(r[3]>=240&&n>1){if(r[0]==0)sl=Math.max(sl,r[2]*W/320);else sr=Math.min(sr,r[0]*W/320);}});
  for(let i=0;i<n;i++){const r=lay[i],p=S.players[i];let x=r[0]*W/320,w=r[2]*W/320,y,hh;
   if(r[3]>=240||n==1){y=0;hh=H;}else if(r[1]<120){y=0;hh=(H-ST)/2;}else{y=(H+ST)/2;hh=(H-ST)/2;}
@@ -718,7 +728,9 @@ function chart(){Promise.all([fetch('/chart').then(r=>r.json()),fetch('/state').
  $('leg').innerHTML=s.players.map(p=>`<span style="color:${p.color}">■ ${esc(p.name)} ${p.life}</span>`).join('')+`<span style="opacity:.6">last ${Math.ceil(span/60000)} min</span>`;});}
 addEventListener('resize',()=>S&&draw());
 if(!['table','me','game','tools','setup'].includes(tab))tab='table';
-if(window.APP){$('wl').textContent='Join';$('wl').href='/join';}
+if(window.APP){$('wl').textContent='Join';$('wl').href='/join';
+ /* the host's own screen (the app marks itself): the app asks before stopping */
+ if(navigator.userAgent.includes('MTGESPHost'))$('hl').innerHTML+='<a href="mtgesp://stop" style="color:#ff8a80">Stop hosting</a>';}
 drawMana();load();setTab(tab);setInterval(load,1000);setInterval(()=>{if(tab=='table'&&S&&S.pce)plane();if(tab=='setup')dset();},5000);
 </script></body></html>)HTML";
 

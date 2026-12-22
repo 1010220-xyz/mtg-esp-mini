@@ -159,6 +159,17 @@ def page(d, shots):
         for w in ("Firmware", "Chip", "memory", "Wi-Fi settings", "Restart the device"):
             assert w not in t, "board-only text in the app: " + w
         shot("setup")
+        # the host's own screen has Stop hosting; players' phones don't
+        assert "Stop hosting" not in t
+        hp = b.new_context(viewport={"width": 873, "height": 388}, device_scale_factor=2, user_agent="Test MTGESPHost").new_page()
+        a.get("/act?newgame=1&np=8&life=40")
+        hp.goto(a.url + "/")
+        hp.wait_for_selector("#tbl .t")
+        assert hp.get_attribute("text=Stop hosting", "href") == "mtgesp://stop"
+        hp.screenshot(path=os.path.join(shots or d, "host-landscape.png"))
+        hp.set_viewport_size({"width": 411, "height": 860})
+        hp.wait_for_timeout(1300)
+        hp.screenshot(path=os.path.join(shots or d, "host-portrait.png"))
         pg.click("text=Show join codes")
         pg.wait_for_selector("#open")
         b.close()

@@ -427,7 +427,8 @@ tag is the same number with a v (`v0.1.04`).
     order, table ends in the preview, name, life, seat 3, this phone
     follows Dee, another phone's insert, name refused, Table full).
 
-- 0.1.15: not built yet. **Android app** (`android/`, read its README.md):
+- 0.1.15: app **built** with Actions (run 50950210305) and running on the
+  user's phone, hosting on Wi-Fi. **Android app** (`android/`, read its README.md):
   an Android phone hosts the game in place of a board; everyone else joins
   by browser. The user chose adapting this code over a rewrite.
   - Shares game.cpp, api.cpp, planes.c and page.h with the board. The
@@ -444,11 +445,23 @@ tag is the same number with a v (`v0.1.04`).
   - Tested on a PC: `test/test_app.py` (saving, restart, sudden kill,
     damaged files, 12 phones at once, QR codes read back, page in app
     mode), all game and page tests. The Java was type-checked against
-    Android 15's class list. **Never built into an app or run on a phone.**
+    Android 15's class list.
   - Android build tools can't be downloaded in the cloud workspace: build
     with Actions → Build Android app.
   - iPhone as host: not started. It would have to stay on screen; GPL and
     the App Store is an open question.
+
+- 0.1.16: not built yet. **Phone on its side** (the user: tiles not sized
+  right, too much at the top). Board and app page.
+  - Landscape phones (`LAND`, same test in the CSS): title row and tabs
+    share one slim row (title hidden), and the table fills all the height
+    under it. Turn buttons are below, by scrolling. Portrait unchanged.
+  - App: the grey bar with the address, Join codes and Stop is gone, in
+    portrait too. "Join" and "Stop hosting" are at the top of the page
+    (Stop only on the host: user agent `MTGESPHost`, link `mtgesp://stop`,
+    the app asks first). The address is on Join and Setup. A yellow line
+    shows only for "Waiting for a network" or a hotspot problem.
+  - Tested: `test_page.py` (landscape, 2-10 players), `test_app.py`.
 
 ## Next steps
 

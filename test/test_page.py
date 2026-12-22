@@ -58,6 +58,26 @@ def main():
                 pg.click("nav button[data-t=%s]" % t)
                 pg.wait_for_timeout(300)
 
+            # Phone on its side: one row on top, the whole table on screen
+            for n in (2, 5, 8, 10):
+                get("/act?newgame=1&np=%d&life=40" % n)
+                for w, h in ((873, 388), (844, 390), (667, 375), (568, 320)):
+                    pg.set_viewport_size({"width": w, "height": h})
+                    pg.wait_for_function("n=>document.querySelectorAll('#tbl .t').length==n", arg=n)
+                    pg.wait_for_timeout(150)
+                    m = pg.evaluate("""()=>{const r=e=>document.querySelector(e).getBoundingClientRect(),t=r('#tbl'),v=r('#nav'),l=r('#hl');
+                        return {top:t.top,bottom:t.bottom,h:t.height,nav:v.bottom,right:v.right,hl:l.left,wide:document.documentElement.scrollWidth,
+                        clip:[...document.querySelectorAll('#tbl .t')].filter(e=>e.querySelector('.n').getBoundingClientRect().bottom>e.querySelector('.l').getBoundingClientRect().top+4).length}}""")
+                    assert m["bottom"] <= h and m["top"] >= m["nav"] and m["h"] >= h * 0.8, (n, w, h, m)
+                    assert m["right"] <= m["hl"] and m["wide"] <= w and m["clip"] == 0, (n, w, h, m)
+                if n == 8:
+                    shot("0-landscape")
+            pg.set_viewport_size({"width": 390, "height": 844})
+            get("/act?newgame=1&np=4&life=40")
+            pg.wait_for_function("document.querySelectorAll('#tbl .t').length==4")
+            pg.wait_for_timeout(200)
+            assert pg.evaluate("document.querySelector('#nav').getBoundingClientRect().top>=document.querySelector('header').getBoundingClientRect().bottom")
+
             # Seat order for every table size: seat 1 top left, then clockwise
             import math
             lay = pg.evaluate("L")
