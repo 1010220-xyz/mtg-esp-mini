@@ -89,6 +89,8 @@ select,input{padding:8px;border-radius:8px;border:0;font-size:16px}
 .res{font-size:20px;font-weight:700;min-height:26px;color:#ffc93c;text-align:center;margin-top:6px;white-space:pre-line}
 #sheet{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:5}
 #sh{position:absolute;left:0;right:0;bottom:0;max-height:88%;overflow:auto;background:#15151f;border-radius:16px 16px 0 0;padding:12px}
+/* the search box with its clear button */
+#cardw{position:relative;flex:1;min-width:0;display:flex}#cardq{flex:1;min-width:0;padding-right:44px}#cardx{display:none;position:absolute;right:0;top:0;bottom:0;width:42px;padding:0;background:none;color:#888;font-size:17px}
 /* a card shown over the game (cvOpen) */
 #cdv{display:none;position:fixed;inset:0;overflow:auto;-webkit-overflow-scrolling:touch;background:rgba(0,0,0,.75);z-index:6;padding:10px 10px 24px}
 #cvb{max-width:520px;margin:0 auto;background:#15151f;border-radius:14px;padding:0 12px 14px}
@@ -157,10 +159,10 @@ canvas{width:100%;background:#0b0b16;border-radius:8px}
 <div id="p-tools">
 <div class="sec"><h3>Card lookup</h3>
 <form id="cardf" class="row" action="https://scryfall.com/search" method="get" target="_blank" rel="noopener" onsubmit="return $('cardq').value.trim()!=''">
-<input id="cardq" name="q" placeholder="Type a few letters, then pick" oninput="clType()" autocomplete="off" autocapitalize="words" enterkeyhint="search" style="flex:1;min-width:0">
+<span id="cardw"><input id="cardq" name="q" placeholder="Type a few letters, then pick" oninput="clType()" autocomplete="off" autocapitalize="words" enterkeyhint="search"><button type="button" id="cardx" aria-label="Clear" onclick="clClear()">✕</button></span>
 <button class="go" type="submit">Search</button></form>
 <div class="cmr" id="clr"></div>
-<p class="hint" style="text-align:left;margin:0">Tap a card to open it on Scryfall in a new tab (text, rulings, legality). The phone needs internet, e.g. mobile data.</p></div>
+<p class="hint" style="text-align:left;margin:0">Tap a card to see it here. Its rulings and legality are on Scryfall (link under the card). The phone needs internet, e.g. mobile data.</p></div>
 <div class="sec"><h3>Dice &amp; Random</h3>
 <div class="row"><select id="dn"></select><select id="ds"></select><button class="go" onclick="rnd('dice='+$('dn').value+'&sides='+$('ds').value,'Rolling...')">Roll</button>
 <button onclick="rnd('coin=1','Flipping coin...')">Flip coin</button></div>
@@ -822,10 +824,10 @@ function cvOpen(k,n,u){const id=++CVK,link=(u,t)=>`<p><a href="${esc(u)}" target
   if(typeof x=='string')return show(n,'<p>Scryfall has no card with that name.</p>'+link(u,'Search on Scryfall'));
   CVR=[];
   show(x.n,x.c.im.map((s,j)=>`<div class="cvi" id="cvi${j}" style="display:none"><img alt="" src="${esc(s)}" onload="cvPic(${j})"></div>`).join('')+
-   (x.c.im.length?'<div class="row" style="justify-content:center"><button onclick="cvTurn()">Turn picture</button></div>':'')+
+   (x.c.im.length?'<div class="row" style="justify-content:center"><button onclick="cvTurn()">Rotate card</button></div>':'')+
    x.c.f.map(f=>`<div class="cvt"><b>${esc(f.n)}</b> ${esc(f.m)}<i>${esc(f.t)}${f.p?' · '+esc(f.p):''}</i><div>${esc(f.o)}</div></div>`).join('')+link(cvU(x),'Open on Scryfall'));
  });}
-/* Planes are printed sideways: an upright picture of one is turned. "Turn picture" turns any card a quarter */
+/* Planes are printed sideways: an upright picture of one is turned. "Rotate card" turns any card a quarter */
 function cvPic(j,t){const b=$('cvi'+j),i=b&&b.firstChild;if(!i||!i.naturalWidth)return;const w=i.naturalWidth,h=i.naturalHeight;
  if(CVR[j]==null)CVR[j]=h>w&&/^(Plane|Phenomenon)\b/.test($('cvb').querySelector('.cvt i').textContent)?1:0;
  if(t)CVR[j]=(CVR[j]+1)%4;
@@ -838,6 +840,7 @@ let CLT=0;
 const clSame=(x,q)=>x.n.split(' // ').concat(x.n).some(n=>cmKey(n)==q)?1:0;
 function clType(){clearTimeout(CLT);const q=cmKey($('cardq').value);if(q.length<3){clDraw(null);return;}
  clDraw({st:'wait'});CLT=setTimeout(clFind,500);}
+function clClear(){clearTimeout(CLT);$('cardq').value='';clDraw(null);$('cardq').focus();}
 function clFind(){const q=cmKey($('cardq').value);if(!q)return;clDraw({st:'wait'});
  cmAsk(q,1).then(r=>{if(cmKey($('cardq').value)==q)clDraw(r);});}   /* else: typed on */
 function clDraw(s){const v=$('cardq').value.trim(),st=s&&s.st,to=(u,c,t)=>`<a href="${esc(u)}" target="_blank" rel="noopener"${c}>${t}</a>`;let h='';
@@ -846,7 +849,7 @@ function clDraw(s){const v=$('cardq').value.trim(),st=s&&s.st,to=(u,c,t)=>`<a hr
  else if(st=='none')h='<p>No card with that name.</p>';
  else if(st=='list')h=s.list.slice(0,6).map(x=>cvA('c',x.n,cvU(x),'',esc(x.n)+`<small>${esc(x.t)}</small>`)).join('');
  if(v)h+=to(SF(v),' class="all"',`Search Scryfall for “${esc(v)}”`);
- $('clr').innerHTML=h;}
+ $('clr').innerHTML=h;$('cardx').style.display=$('cardq').value?'block':'none';}
 function colorSheet(i){open=i;kind='c';const p=S.players[i];
  let h=`<div class="row" style="justify-content:space-between"><b style="font-size:18px">Colour for ${esc(p.name)}</b><button onclick="back(${i})">Back</button></div>
  <div class="row"><button class="${p.ci<0&&!p.lc?'sel':''}" onclick="act('p=${i}&color=-1').then(()=>back(${i}))">Seat default</button>
@@ -907,6 +910,8 @@ if(!['table','me','game','tools','setup'].includes(tab))tab='table';
 if(window.APP){$('wl').textContent='Join';$('wl').href='/join';
  /* the host's own screen (the app marks itself): the app asks before stopping */
  if(navigator.userAgent.includes('MTGESPHost'))$('hl').innerHTML+='<a href="mtgesp://stop" style="color:#ff8a80">Stop hosting</a>';}
+/* the app, playing in a game that a board or another phone hosts */
+if(navigator.userAgent.includes('MTGESPJoin'))$('hl').innerHTML+='<a href="mtgesp://leave" style="color:#ff8a80">Leave</a>';
 /* Full screen (hides the browser's address bar). Android and iPad: a tap switches it. iPhones can't, so the
    tap explains Add to Home Screen. Not shown in the app's own screen or when opened from a home screen icon. */
 const FE=document.documentElement,FR=FE.requestFullscreen||FE.webkitRequestFullscreen,fsOn=()=>document.fullscreenElement||document.webkitFullscreenElement;
@@ -915,7 +920,7 @@ function fsTap(){if(fsOn())return void(document.exitFullscreen||document.webkitE
  open=-1;kind='fs';showS(`<div class="row" style="justify-content:space-between"><b style="font-size:18px">Hide the address bar</b><button onclick="closeS()">Close</button></div>
  <p style="line-height:1.5">iPhones only allow this from a home screen icon:</p><ol style="line-height:1.6;padding-left:22px"><li>Open <b>${esc(location.host)}</b> in Safari.</li><li>Tap <b>Share</b>, then <b>Add to Home Screen</b>.</li><li>Open the game from the new icon.</li></ol>
  <p class="hint" style="text-align:left">The icon always opens this address. If the game's address changes, add it again. You may have to pick your seat again on the Me tab the first time.</p>`);}
-function fsDraw(){const app=navigator.userAgent.includes('MTGESPHost'),own=navigator.standalone||matchMedia('(display-mode:standalone)').matches;
+function fsDraw(){const app=/MTGESP(Host|Join)/.test(navigator.userAgent),own=navigator.standalone||matchMedia('(display-mode:standalone)').matches;
  $('fs').style.display=!app&&!own&&(FR||/iPhone|iPod/.test(navigator.userAgent))?'':'none';$('fs').textContent=fsOn()?'Exit full':'Full screen';}
 ['fullscreenchange','webkitfullscreenchange'].forEach(e=>document.addEventListener(e,fsDraw));fsDraw();
 drawMana();load();setTab(tab);setInterval(load,1000);setInterval(()=>{if(tab=='table'&&S&&S.pce)plane();if(tab=='setup')dset();},5000);

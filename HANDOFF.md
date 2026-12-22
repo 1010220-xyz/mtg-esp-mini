@@ -614,6 +614,28 @@ tag is the same number with a v (`v0.1.04`).
     itself after a question popup.
   - Tested with a stand-in for Scryfall in `test_page.py`.
 
+- 0.1.22: not pushed, built or released yet. Page and Android app; saved data kept.
+  - **The app can join a game** (the user's ask) hosted by a board or another
+    phone: start screen > Join a game lists the games on the network, or type
+    the address. `GameFinder.java` finds them (last game's address, the
+    router, then the whole /24; ports 8080 and 80; `/settings`).
+  - The page goes through `Relay.java` on 127.0.0.1, which connects over the
+    game's own network. Android otherwise sends everything over mobile data
+    when the Wi-Fi has no internet (a board's hotspot). It also avoids allowing
+    plain http to other addresses. Each game keeps its own port, so "This is
+    me" is remembered per game.
+  - The page sees `MTGESPJoin` in the browser name: Leave at the top, no Full
+    screen link. Older hosts' pages don't have Leave: use back on the table.
+  - In a joined board's Setup, sending an update file from the phone doesn't
+    work (the app has no file picker); the board downloading it itself does.
+  - Card lookup: clear button in the search box. "Turn picture" is now
+    "Rotate card".
+  - Tested on a PC: finding, the relay, host lost and back (`join` in
+    `test_app.py`, with `test/JoinHost.java`). **The Android screens and
+    network picking (MainActivity.java) have never been compiled or run.**
+  - One seat-tap check in `test_page.py` (7 players) failed once and passed on
+    the rerun: it waits only 250 ms per tap.
+
 ## 7" table display (table7/)
 
 **0.1.0: written, never compiled or run on the board** (2026-12-22). Read
@@ -646,10 +668,15 @@ table7/README.md. Its version (`TABLE7_VERSION`) counts separately.
    on the iPhone it opens a window over the game with an X / back arrow.
    0.1.21 shows the card inside the page instead. Planechase > Full card
    opened the right plane.
+0000001. Build or release 0.1.22, then with the app on a second phone: Join a
+   game with (a) a board on home Wi-Fi, (b) a board's hotspot with mobile data
+   on: game works and card lookup too, (c) another phone hosting on Wi-Fi and
+   (d) on its hotspot. Leave, join again: still "This is me". Unplug the
+   board: a yellow line shows, and the game comes back by itself.
 000001. Install 0.1.21, then on phones with internet: tap a card in
    Tools > Card lookup, a commander's name, and Planechase > Show full card.
    Each opens over the game and full screen stays on. Check a plane's
-   picture is the right way up (Turn picture turns it), and the same in the
+   picture is the right way up (Rotate card turns it), and the same in the
    Android app. Planechase > Real die: tap each result, the cost goes up.
 00000. Card lookup works on a 0.1.19 board (2026-12-22). Still to check
    against the real Scryfall: card lookup in the Android app (opens the

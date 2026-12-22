@@ -9,40 +9,64 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.net.ConnectivityManager;
+import android.net.LinkAddress;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.RouteInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.IOException;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.NetworkInterface;
+import java.net.Socket;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
- * Start screen (how should players join?), then the same page every
+ * Start screen (host a game, or join one), then the same page every
  * player gets. Join codes and "Stop hosting" are links at the top of the
  * page; a line above it shows only when something needs attention.
  */
 public class MainActivity extends Activity {
     private static final int BG = 0xFF0D0D12, ASK_WIFI = 1, ASK_HOTSPOT = 2;
+    private static final String BLANK = "about:blank";
 
-    private LinearLayout root, start;
-    private TextView status, startMsg;
+    private LinearLayout root, start, joinBox, games;
+    private ScrollView startView;
+    private TextView status, startMsg, joinMsg;
     private WebView web;
-    private boolean showing;                   /* the game page is loaded */
+    private String userAgent, loaded = BLANK;  /* loaded: the page's address */
+    private Relay relay;                       /* a joined game */
+    private volatile int search;               /* counts up: an older search stops */
+    private boolean searching;
     private long lastBack;
     private Toast toast;
 
@@ -66,17 +90,22 @@ public class MainActivity extends Activity {
         TextView title = text("MTG-ESP Mini", 28);
         title.setGravity(Gravity.CENTER);
         start.addView(title);
-        TextView sub = text("This phone runs the game. Everyone else joins in their browser.", 16);
+        TextView sub = text("Host: this phone runs the game and everyone else joins it.\nJoin: play in a game that's already running.", 16);
         sub.setGravity(Gravity.CENTER);
         sub.setPadding(0, dp(8), 0, dp(24));
         start.addView(sub);
         start.addView(button("Host on this Wi-Fi", v -> ask(false)), wide());
         start.addView(button("No Wi-Fi: use this phone's hotspot", v -> ask(true)), wide());
+        start.addView(button("Join a game", v -> openJoin()), wide());
         startMsg = text("", 14);
         startMsg.setTextColor(0xFFFFD54F);
         startMsg.setPadding(0, dp(16), 0, 0);
         start.addView(startMsg);
-        root.addView(start, fill());
+        makeJoin();
+        startView = new ScrollView(this);      /* small screens, and phones on their side */
+        startView.setFillViewport(true);
+        startView.addView(start);
+        root.addView(startView, fill());
 
         makeWeb();
         setContentView(root);
@@ -87,6 +116,8 @@ public class MainActivity extends Activity {
         HostService.listener = this::show;
         show();
         web.onResume();
+        /* back from the Wi-Fi settings: look again */
+        if (relay == null && !HostService.running && joinBox.getVisibility() == View.VISIBLE && !searching && games.getChildCount() == 0) look();
     }
 
     @Override protected void onStop() {
@@ -96,17 +127,21 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        search++;
+        dropRelay();
         web.destroy();
         super.onDestroy();
     }
 
-    /** Back goes to the table first (from the join codes, another tab or an open window). */
-    private static final String BACK = "(function(){if(location.pathname=='/join'){try{localStorage.setItem('knobbyTab','table')}catch(e){}"
+    /** Back goes to the table first (from the join codes, Wi-Fi settings, another tab or an open window). */
+    private static final String BACK = "(function(){if(location.pathname=='/join'||location.pathname=='/wifi'){try{localStorage.setItem('knobbyTab','table')}catch(e){}"
             + "location.replace('/');return 1}return window.appBack?appBack():0})()";
 
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() {
         if (HostService.running) web.evaluateJavascript(BACK, r -> { if (!"1".equals(r)) backTwice(); });
+        else if (relay != null) web.evaluateJavascript(BACK, r -> { if (!"1".equals(r)) askLeave(); });
+        else if (joinBox.getVisibility() == View.VISIBLE) closeJoin();
         else backTwice();
     }
 
@@ -125,21 +160,32 @@ public class MainActivity extends Activity {
     }
 
     private void show() {
-        boolean on = HostService.running;
-        String s = HostService.message;
-        if (HostService.ip.isEmpty()) s = (s.isEmpty() ? "" : s + "\n") + "Waiting for a network…";
+        if (isDestroyed()) return;
+        boolean hosting = HostService.running;
+        if (hosting) dropRelay();
+        boolean on = hosting || relay != null;
+        String s;
+        if (hosting) {
+            s = HostService.message;
+            if (HostService.ip.isEmpty()) s = (s.isEmpty() ? "" : s + "\n") + "Waiting for a network…";
+        } else s = relay != null && relay.lost ? "Can't reach the game. Trying again… Check that this phone is still on the game's Wi-Fi." : "";
         status.setText(s);
         status.setVisibility(on && !s.isEmpty() ? View.VISIBLE : View.GONE);
         web.setVisibility(on ? View.VISIBLE : View.GONE);
-        start.setVisibility(on ? View.GONE : View.VISIBLE);
+        startView.setVisibility(on ? View.GONE : View.VISIBLE);
         startMsg.setText(HostService.message);
-        if (on) {
-            if (!showing) { web.clearHistory(); web.loadUrl(local("/join")); }
-        } else if (showing) web.loadUrl("about:blank");
-        showing = on;
+        String page = hosting ? local("/join") : relay != null ? game("/") : BLANK;
+        if (page.equals(loaded)) return;
+        loaded = page;
+        /* page.h looks for these: "Stop hosting" or "Leave" at the top */
+        web.getSettings().setUserAgentString(userAgent + (hosting ? " MTGESPHost" : " MTGESPJoin"));
+        web.clearHistory();
+        web.loadUrl(page);
     }
 
     private static String local(String path) { return "http://127.0.0.1:" + HostService.port + path; }
+
+    private String game(String path) { return "http://127.0.0.1:" + relay.port + path; }
 
     private void askStop() {
         new AlertDialog.Builder(this)
@@ -147,6 +193,191 @@ public class MainActivity extends Activity {
                 .setPositiveButton("Stop hosting", (d, w) -> stopService(new Intent(this, HostService.class)))
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    /* ---------- joining a game on a board or another phone ---------- */
+    private void makeJoin() {
+        joinBox = column();
+        joinBox.setVisibility(View.GONE);
+        joinMsg = text("", 15);
+        joinMsg.setPadding(0, 0, 0, dp(8));
+        joinBox.addView(joinMsg);
+        games = column();
+        joinBox.addView(games);
+        joinBox.addView(button("Look again", v -> look()), wide());
+        joinBox.addView(button("Type the address", v -> askAddress()), wide());
+        joinBox.addView(button("Open Wi-Fi settings", v -> {
+            try { startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS)); }
+            catch (RuntimeException e) { joinMsg.setText("Open this phone's Wi-Fi settings yourself, then come back."); }
+        }), wide());
+        start.addView(joinBox, wide());
+    }
+
+    private void openJoin() {
+        startMsg.setText("");
+        joinBox.setVisibility(View.VISIBLE);
+        look();
+    }
+
+    private void closeJoin() {
+        search++;
+        searching = false;
+        joinBox.setVisibility(View.GONE);
+    }
+
+    private void look() {
+        int id = ++search;
+        games.removeAllViews();
+        searching = true;
+        joinMsg.setText("Looking for games on this network…");
+        String last = getSharedPreferences("app", MODE_PRIVATE).getString("lastGame", "");
+        new Thread(() -> {
+            Set<String> likely = new LinkedHashSet<>(), all = new LinkedHashSet<>();
+            List<String> mine = myAddresses(likely);       /* adds the routers: a host's own hotspot is one */
+            if (!last.isEmpty() && !mine.isEmpty()) all.add(last);
+            all.addAll(likely);
+            for (String ip : mine) all.addAll(GameFinder.around(ip));
+            if (!mine.isEmpty()) GameFinder.scan(this::dial, all, () -> id != search, g -> runOnUiThread(() -> {
+                if (id == search) games.addView(button(g.label(), v -> join(g)), wide());
+            }));
+            runOnUiThread(() -> {
+                if (id != search) return;
+                searching = false;
+                joinMsg.setText(games.getChildCount() > 0 ? "Tap a game to join it." : mine.isEmpty()
+                        ? "This phone isn't on Wi-Fi. Join the same Wi-Fi as the game, or the host's own hotspot (a board's starts with MTG-Mini), then come back."
+                        : "No games found. Check that this phone is on the same Wi-Fi as the game, or on the host's own hotspot. Some guest networks keep phones apart.");
+            });
+        }, "look").start();
+    }
+
+    private void askAddress() {
+        EditText e = new EditText(this);
+        e.setSingleLine(true);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        e.setHint("192.168.4.1");
+        new AlertDialog.Builder(this)
+                .setTitle("The game's address")
+                .setMessage("As the host shows it, for example 192.168.4.1 or 192.168.1.20:8080")
+                .setView(e)
+                .setPositiveButton("Join", (d, w) -> tryAddress(e.getText().toString()))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void tryAddress(String s) {
+        String[] a = GameFinder.typed(s);
+        if (a == null) { joinMsg.setText("That doesn't look like an address."); return; }
+        int id = ++search;                     /* ends a search that's still going */
+        searching = true;
+        joinMsg.setText("Trying " + a[0] + "…");
+        new Thread(() -> {
+            GameFinder.Game g = null;
+            try {
+                Network n = lan(null);         /* names like magic.local are known on the Wi-Fi only */
+                String ip = (n != null ? n.getByName(a[0]) : InetAddress.getByName(a[0])).getHostAddress();
+                if (!a[1].isEmpty()) g = GameFinder.probe(this::dial, ip, Integer.parseInt(a[1]));
+                else for (int p : GameFinder.PORTS) if (g == null) g = GameFinder.probe(this::dial, ip, p);
+            } catch (IOException | RuntimeException e) { /* no such name */ }
+            GameFinder.Game found = g;
+            runOnUiThread(() -> {
+                if (id != search) return;
+                searching = false;
+                if (found != null) join(found);
+                else joinMsg.setText("No game at " + a[0] + ". Check the address and this phone's Wi-Fi.");
+            });
+        }, "address").start();
+    }
+
+    private void join(GameFinder.Game g) {
+        int id = ++search;
+        searching = false;
+        new Thread(() -> {
+            try {
+                Relay r = new Relay(g, this::dial, () -> runOnUiThread(this::show));
+                runOnUiThread(() -> {
+                    if (id != search || HostService.running || isDestroyed()) { r.close(); return; }
+                    dropRelay();
+                    relay = r;
+                    getSharedPreferences("app", MODE_PRIVATE).edit().putString("lastGame", g.ip).apply();
+                    joinBox.setVisibility(View.GONE);
+                    show();
+                });
+            } catch (IOException e) {
+                runOnUiThread(() -> joinMsg.setText("Couldn't join. Try again."));
+            }
+        }, "join").start();
+    }
+
+    private void dropRelay() {
+        Relay r = relay;
+        relay = null;
+        if (r != null) new Thread(r::close, "leave").start();
+    }
+
+    private void askLeave() {
+        new AlertDialog.Builder(this)
+                .setMessage("Leave this game? It keeps running, and you can join it again.")
+                .setPositiveButton("Leave", (d, w) -> { dropRelay(); show(); })
+                .setNegativeButton("Stay", null)
+                .show();
+    }
+
+    /** Over the network the game is on, even when Android prefers mobile data because that Wi-Fi has no internet. */
+    private Socket dial(String ip, int port, int timeoutMs) throws IOException {
+        InetAddress to = InetAddress.getByName(ip);
+        Network n = lan(to);
+        Socket s = n != null ? n.getSocketFactory().createSocket() : new Socket();
+        try {
+            s.connect(new InetSocketAddress(to, port), timeoutMs);
+            return s;
+        } catch (IOException | RuntimeException e) {
+            s.close();
+            throw e;
+        }
+    }
+
+    /** The Wi-Fi (or cable) network that reaches this address directly; for null, any. */
+    @SuppressWarnings("deprecation")
+    private Network lan(InetAddress to) {
+        ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        for (Network n : cm.getAllNetworks()) {
+            LinkProperties lp = lanDetails(cm, n);
+            if (lp == null) continue;
+            if (to == null) return n;
+            for (RouteInfo r : lp.getRoutes()) if (!r.isDefaultRoute() && r.matches(to)) return n;
+        }
+        return null;
+    }
+
+    private static LinkProperties lanDetails(ConnectivityManager cm, Network n) {
+        NetworkCapabilities nc = cm.getNetworkCapabilities(n);
+        if (nc == null || nc.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return null;
+        boolean lan = nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET);
+        return lan ? cm.getLinkProperties(n) : null;
+    }
+
+    /** This phone's addresses on Wi-Fi, and on its own hotspot if that's on; the routers go into likely. */
+    @SuppressWarnings("deprecation")
+    private List<String> myAddresses(Set<String> likely) {
+        Set<String> mine = new LinkedHashSet<>();
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            for (Network n : cm.getAllNetworks()) {
+                LinkProperties lp = lanDetails(cm, n);
+                if (lp == null) continue;
+                for (LinkAddress a : lp.getLinkAddresses())
+                    if (a.getAddress() instanceof Inet4Address) mine.add(a.getAddress().getHostAddress());
+                for (RouteInfo r : lp.getRoutes())
+                    if (r.isDefaultRoute() && r.getGateway() instanceof Inet4Address && !r.getGateway().isAnyLocalAddress())
+                        likely.add(r.getGateway().getHostAddress());
+            }
+            for (NetworkInterface f : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!f.isUp() || f.isLoopback() || !f.getName().matches("(ap|swlan|wlan|softap|wifi|wl).*")) continue;
+                for (InetAddress a : Collections.list(f.getInetAddresses()))
+                    if (a instanceof Inet4Address && a.isSiteLocalAddress()) mine.add(a.getHostAddress());
+            }
+        } catch (IOException | RuntimeException e) { /* what was found so far */ }
+        return new ArrayList<>(mine);
     }
 
     /* ---------- starting ---------- */
@@ -177,6 +408,7 @@ public class MainActivity extends Activity {
     }
 
     private void host(boolean hotspot) {
+        closeJoin();
         startMsg.setText("");
         startForegroundService(new Intent(this, HostService.class).setAction(HostService.START).putExtra(HostService.HOTSPOT, hotspot));
         askBattery();
@@ -211,18 +443,31 @@ public class MainActivity extends Activity {
         web.setBackgroundColor(BG);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);          /* remembers "This is me" */
-        web.getSettings().setUserAgentString(web.getSettings().getUserAgentString() + " MTGESPHost");   /* page.h adds "Stop hosting" */
+        userAgent = web.getSettings().getUserAgentString();
         web.setWebChromeClient(new WebChromeClient());         /* the page's questions (confirm, prompt) */
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
                 if ("127.0.0.1".equals(u.getHost())) return false;
-                if ("mtgesp".equals(u.getScheme())) { askStop(); return true; }
+                if ("mtgesp".equals(u.getScheme())) {
+                    if (relay != null) askLeave(); else askStop();
+                    return true;
+                }
+                if (relay != null && relay.game.ip.equals(u.getHost())) {       /* the board sends lost pages to its own address */
+                    v.loadUrl(game("/"));
+                    return true;
+                }
                 if ("http".equals(u.getScheme()) || "https".equals(u.getScheme())) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, u)); }      /* card lookup: the real browser */
                     catch (RuntimeException e) { startMsg.setText(""); }
                 }
                 return true;
+            }
+
+            @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+                if (!r.isForMainFrame() || relay == null) return;
+                Relay now = relay;             /* a joined game that isn't answering: keep trying */
+                v.postDelayed(() -> { if (relay == now) v.loadUrl(game("/")); }, 2000);
             }
         });
         root.addView(web, fill());

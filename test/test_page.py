@@ -327,7 +327,7 @@ def main():
             pg.context.route("https://scryfall.com/**", lambda r: r.fulfill(status=200, body="scryfall", content_type="text/plain"))
             pg.context.route("https://api.scryfall.com/**", lambda r: r.abort())     # replaced by a stand-in below
             tab("tools")
-            pg.click("#cardf button")                # empty: nothing opens
+            pg.click("#cardf button[type=submit]")                # empty: nothing opens
             pg.wait_for_timeout(300)
             assert len(pg.context.pages) == 1
             pg.fill("#cardq", "Sol Ring")
@@ -424,10 +424,10 @@ def main():
             pg.wait_for_function("document.querySelector('.cvi img').naturalWidth==488")
             pic = pg.locator(".cvi").bounding_box()
             assert pic["height"] > pic["width"]
-            pg.click("#cvb button:has-text('Turn picture')")
+            pg.click("#cvb button:has-text('Rotate card')")
             pic = pg.locator(".cvi").bounding_box()
             assert pic["height"] < pic["width"]
-            pg.click("#cvb button:has-text('Turn picture')")
+            pg.click("#cvb button:has-text('Rotate card')")
             assert pg.get_attribute("#cvb a:has-text('Open on Scryfall')", "href") == uris["Sol Ring"]
             assert pg.evaluate("!!document.fullscreenElement")
             pg.wait_for_timeout(1500)                    # stays through the page's refresh
@@ -442,7 +442,11 @@ def main():
             pg.click("#clr a:has-text('Esika')")
             assert "The Prismatic Bridge" in card_open("Esika, God of the Tree // The Prismatic Bridge") and pg.locator(".cvi img").count() == 2
             card_close()
+            pg.click("#cardx")                           # the clear button
+            assert pg.input_value("#cardq") == "" and pg.inner_text("#clr") == "" and not pg.locator("#cardx").is_visible()
+            assert pg.evaluate("document.activeElement.id") == "cardq"
             pg.fill("#cardq", "test number")
+            assert pg.locator("#cardx").is_visible()
             r = rows()
             assert len(r) == 7 and r[-1][0].startswith("Search Scryfall for")
             pg.fill("#cardq", "<b>zzz")                  # no match: the plain search is still there

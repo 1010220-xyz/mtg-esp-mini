@@ -11,6 +11,12 @@ their browser. Android 8 or newer.
   password). Two codes: join the Wi-Fi, then open the game. How many phones
   can join depends on the host phone.
 
+- **Join a game**: this phone plays in a game that a board or another phone
+  already hosts. It lists the games on this network; tap one. If yours isn't
+  listed, use **Type the address**. This phone must be on the same Wi-Fi as
+  the game, or on the host's own hotspot. **Leave** at the top (or back, on
+  the table) goes to the start screen; the game keeps running.
+
 The back button goes to the table (from the join codes, another tab or an
 open window). It doesn't go from the table back to the join codes: tap
 **Join** at the top. On the table, one press shows a message and a second
@@ -50,4 +56,9 @@ Add two repository secrets: `ANDROID_KEYSTORE` (the base64 text) and
   code, so `test/test_app.py` runs it on a PC.
 - `HostService.java`: keeps hosting in the background, hotspot, address.
   `MainActivity.java`: start screen and the page.
+- `GameFinder.java`: finds games (asks each address on the network for
+  `/settings`, ports 8080 and 80). `Relay.java`: passes a joined game to the
+  page over the game's own Wi-Fi, so card lookup can still use mobile data
+  on a hotspot without internet. No Android code in either, so
+  `test/test_app.py` runs them on a PC.
 - `qrcodegen.c/.h`: QR codes, Project Nayuki, MIT License.

@@ -227,7 +227,8 @@ works, but Pages may refuse to publish from a tag. First time only: under
 
 ## Android app
 
-An Android phone can host the game instead of a board: see
+An Android phone can host the game instead of a board, or join a game that a
+board or another phone is hosting: see
 [android/README.md](android/README.md).
 
 ## 7" table display (optional)

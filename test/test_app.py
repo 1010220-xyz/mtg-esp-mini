@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Tests the phone app's server (android/app/src/main/cpp/app_core.cpp)
 on a PC: real network requests, saving, many phones at once, the join
-codes (read back from a screenshot) and the page in app mode.
-Needs: pip install playwright opencv-python-headless, and Chrome.
+codes (read back from a screenshot), the page in app mode, and joining a
+game from the app (GameFinder.java, Relay.java).
+Needs: pip install playwright opencv-python-headless, Chrome and Java (javac).
 Usage: python3 test/test_app.py [--shots DIR]"""
 import json
 import os
@@ -190,11 +191,96 @@ def page(d, shots):
     assert not errors, errors
 
 
+def join(d, shots):
+    """the app as a player: finds a game, and plays it through the relay"""
+    from playwright.sync_api import sync_playwright
+    src = os.path.join(HERE, "../android/app/src/main/java/xyz/mtgesp/mini")
+    out = os.path.join(d, "java")
+    subprocess.run(["javac", "-Xlint:all", "-Werror", "--release", "17", "-d", out, os.path.join(src, "GameFinder.java"),
+                    os.path.join(src, "Relay.java"), os.path.join(HERE, "JoinHost.java")], check=True, stderr=subprocess.PIPE)
+    java = ["java", "-cp", out, "xyz.mtgesp.mini.JoinHost"]
+
+    def run(*a):
+        return subprocess.run(java + list(a), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=60).stdout.strip()
+
+    for text, want in (("192.168.4.1", "[192.168.4.1, ]"), (" http://192.168.1.20:8080/join ", "[192.168.1.20, 8080]"),
+                       ("magic.local", "[magic.local, ]"), ("http://magic-2.local/", "[magic-2.local, ]"),
+                       ("", "null"), ("not an address", "null"), ("1.2.3.4:99999", "null"), ("https://x.y", "null")):
+        assert run("typed", text) == want, (text, run("typed", text))
+
+    a = App(d, 8080)
+    if a.port != 8080:
+        a.quit()
+        raise AssertionError("port 8080 is in use")
+    a.get("/act?newgame=1&np=5&life=40")
+    assert run("find", "127.0.0.1", "127.0.0.1", "192.0.2.1") == "Hosted by a phone | 5 players \u00b7 127.0.0.1:8080"
+    # the board's kind of answer, and something else on the network
+    brd = subprocess.Popen([sys.executable, os.path.join(HERE, "serve.py"), "8791"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    web = subprocess.Popen([sys.executable, "-m", "http.server", "8792", "-d", d, "--bind", "127.0.0.1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(1.5)
+    try:
+        assert run("probe", "127.0.0.1", "8791") == "Board: mtg-mini-test | 4 players \u00b7 127.0.0.1:8791"
+        assert run("probe", "127.0.0.1", "8792") == "none" and run("probe", "127.0.0.1", "8793") == "none"
+    finally:
+        brd.kill()
+        web.kill()
+
+    r = subprocess.Popen(java + ["relay", "127.0.0.1", "8080"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    port = int(r.stdout.readline())
+    assert 20000 <= port < 30010
+    url = "http://127.0.0.1:%d" % port
+    # spare connections that never ask anything don't hold up the game
+    spare = [socket.create_connection(("127.0.0.1", port)) for _ in range(8)]
+    # many requests at once
+    bad = []
+
+    def many():
+        for _ in range(25):
+            try:
+                json.loads(urllib.request.urlopen(url + "/state", timeout=15).read())
+            except Exception as e:     # noqa: BLE001
+                bad.append(e)
+    ts = [threading.Thread(target=many) for _ in range(8)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert not bad, bad[:3]
+    errors = []
+    with sync_playwright() as pw:
+        b = pw.chromium.launch(executable_path=CHROME if os.path.exists(CHROME) else None)
+        pg = b.new_context(viewport={"width": 390, "height": 844}, user_agent="Test MTGESPJoin").new_page()
+        pg.on("pageerror", lambda e: errors.append(str(e)))
+        pg.goto(url + "/")
+        pg.wait_for_selector("#tbl .t")
+        assert pg.get_attribute("text=Leave", "href") == "mtgesp://leave"
+        assert not pg.locator("#fs").is_visible() and "Stop hosting" not in pg.inner_text("body")
+        life = a.state()["players"][0]["life"]
+        pg.evaluate("act('p=0&d=-3')")
+        pg.wait_for_timeout(700)
+        assert a.state()["players"][0]["life"] == life - 3
+        if shots:
+            pg.screenshot(path=os.path.join(shots, "joined.png"))
+        # the host goes away, then comes back
+        a.quit()
+        assert r.stdout.readline() == "lost true\n"
+        a = App(d, 8080)
+        assert a.port == 8080
+        assert r.stdout.readline() == "lost false\n"
+        pg.evaluate("act('p=0&d=-1')")
+        pg.wait_for_timeout(1500)
+        assert a.state()["players"][0]["life"] == life - 4
+        b.close()
+    [s.close() for s in spare]
+    r.stdin.close()
+    assert r.wait(10) == 0
+    a.quit()
+    assert not errors, errors
+
+
 if __name__ == "__main__":
     shots = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None
     if shots:
         os.makedirs(shots, exist_ok=True)
-    for name, f in (("saving", saving), ("busy", busy), ("page", lambda d: page(d, shots))):
+    for name, f in (("saving", saving), ("busy", busy), ("page", lambda d: page(d, shots)), ("join", lambda d: join(d, shots))):
         d = tempfile.mkdtemp()
         f(d)
         shutil.rmtree(d)
