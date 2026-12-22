@@ -593,7 +593,7 @@ tag is the same number with a v (`v0.1.04`).
   - Link checked in `test_page.py` with a stand-in. **Not tried against the
     real Scryfall yet.**
 
-- 0.1.21: not pushed, built or released yet. Page and game.cpp, for boards and the app; saved data kept.
+- 0.1.21: **released** 2026-12-22 (`-update.bin` 1,392,704 bytes, slot 1,966,080); phone results not in yet. Page and game.cpp, for boards and the app; saved data kept.
   - **Planechase: Real die** (the user's ask): pick it, then tap Blank, Chaos
     or Planeswalk. Same effects and rising cost as a roll in the app
     (`/act?plane=die&c=0|1|2` in game.cpp). Each phone remembers its choice
@@ -646,11 +646,11 @@ table7/README.md. Its version (`TABLE7_VERSION`) counts separately.
    on the iPhone it opens a window over the game with an X / back arrow.
    0.1.21 shows the card inside the page instead. Planechase > Full card
    opened the right plane.
-000001. Build or release 0.1.21, then on phones with internet: tap a card in
+000001. Install 0.1.21, then on phones with internet: tap a card in
    Tools > Card lookup, a commander's name, and Planechase > Show full card.
    Each opens over the game and full screen stays on. Check a plane's
    picture is the right way up (Turn picture turns it), and the same in the
-   Android app.
+   Android app. Planechase > Real die: tap each result, the cost goes up.
 00000. Card lookup works on a 0.1.19 board (2026-12-22). Still to check
    against the real Scryfall: card lookup in the Android app (opens the
    phone's browser), and the 0.1.18 commander box: type, pick, Save.
