@@ -41,6 +41,8 @@ https://github.com/1010220-xyz/mtg-esp-mini, branch `main`.
 - Plain language: the user isn't a firmware developer.
 - Keep compiled libraries and build caches (the workflows cache the core
   and its compiled objects).
+- Claude may push, start a test build or run Release when the user asks for
+  that one (`gh api -X POST .../actions/workflows/release.yml/dispatches -f ref=main`).
 - Before pushing (and before writing version info in this file), check
   GitHub for the latest release and tags, since the user builds and
   releases outside the chat: `gh api repos/1010220-xyz/mtg-esp-mini/releases/latest`
@@ -614,7 +616,8 @@ tag is the same number with a v (`v0.1.04`).
     itself after a question popup.
   - Tested with a stand-in for Scryfall in `test_page.py`.
 
-- 0.1.22: not pushed, built or released yet. Page and Android app; saved data kept.
+- 0.1.22: pushed to `main` 2026-12-22 (ad57d67). Android test build made (run 51047346121,
+  green) and the Tests run passed; no firmware build and **not released** yet. Page and Android app; saved data kept.
   - **The app can join a game** (the user's ask) hosted by a board or another
     phone: start screen > Join a game lists the games on the network, or type
     the address. `GameFinder.java` finds them (last game's address, the
@@ -644,7 +647,8 @@ tag is the same number with a v (`v0.1.04`).
   - Tested on a PC: finding, the relay, host lost and back (`join` in
     `test_app.py`, with `test/JoinHost.java`). **The Android screens and
     network picking (MainActivity.java), the camera (ScanView.java) and joining
-    a hotspot from its code have never been compiled or run.**
+    a hotspot from its code compile, but haven't been run on a phone
+    yet.**
   - One seat-tap check in `test_page.py` (7 players) failed once and passed on
     the rerun: it waits only 250 ms per tap.
 
@@ -673,24 +677,29 @@ table7/README.md. Its version (`TABLE7_VERSION`) counts separately.
 
 ## Next steps
 
-000000. 0.1.20 is on a board and the Android app (the user, 2026-12-22).
-   Working, with the board hosting: Full screen on Android; on an iPhone the
-   home screen icon is right and the game opens with no address bar.
-   Seen: on Android a tapped card leaves full screen and opens a new tab;
-   on the iPhone it opens a window over the game with an X / back arrow.
-   0.1.21 shows the card inside the page instead. Planechase > Full card
-   opened the right plane.
-0000001. Build or release 0.1.22, then with the app on a second phone: Join a
-   game with (a) a board on home Wi-Fi, (b) a board's hotspot with mobile data
-   on: game works and card lookup too, (c) another phone hosting on Wi-Fi and
-   (d) on its hotspot. Leave, join again: still "This is me". Unplug the
-   board: a yellow line shows, and the game comes back by itself. Scan the
-   host's code: on Wi-Fi, and the Wi-Fi code of a hosting phone's hotspot.
-000001. Install 0.1.21, then on phones with internet: tap a card in
-   Tools > Card lookup, a commander's name, and Planechase > Show full card.
-   Each opens over the game and full screen stays on. Check a plane's
-   picture is the right way up (Rotate card turns it), and the same in the
-   Android app. Planechase > Real die: tap each result, the cost goes up.
+**Now (2026-12-22): try the 0.1.22 test app, fix what comes up, then Release
+0.1.22** (the user runs Actions > Release, or asks Claude to). The board only
+gets small page changes from it.
+
+A. 0.1.22 test app on a second phone (uninstall the old app first), Join a
+   game with:
+   1. a board on home Wi-Fi: listed, and how long the search takes;
+   2. a board's hotspot with mobile data on: the game and card lookup work;
+   3. another phone hosting on Wi-Fi: from the list, and Scan the host's code;
+   4. another phone hosting on its hotspot: scan the Wi-Fi code, tap Connect.
+   Then: Leave and join again (still "This is me"); unplug the board (a
+   yellow line shows; the game comes back by itself); the camera picture is
+   upright and not stretched, also with the phone on its side.
+B. 0.1.21 (released; not confirmed on a board or phone yet), with internet:
+   tap a card in Tools > Card lookup, a commander's name, and Planechase >
+   Show full card. Each opens over the game and full screen stays on. Check a
+   plane's picture is the right way up (the turn is a guess). Planechase >
+   Real die: tap each result, the cost goes up by 1.
+C. Offered, not decided: printed Wi-Fi code stickers for boards; going back to
+   full screen by itself after a question popup; a file picker in the app.
+Confirmed on 0.1.20 (board, Android, iPhone): Full screen on Android, the
+   iPhone home screen icon with no address bar, Planechase card links.
+
 00000. Card lookup works on a 0.1.19 board (2026-12-22). Still to check
    against the real Scryfall: card lookup in the Android app (opens the
    phone's browser), and the 0.1.18 commander box: type, pick, Save.
