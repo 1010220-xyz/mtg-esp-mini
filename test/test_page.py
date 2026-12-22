@@ -78,6 +78,77 @@ def main():
             pg.wait_for_timeout(200)
             assert pg.evaluate("document.querySelector('#nav').getBoundingClientRect().top>=document.querySelector('header').getBoundingClientRect().bottom")
 
+            # Tap totals: a group of taps adds up under the number, then goes away
+            def tot(i, root="#tbl"):
+                return pg.get_attribute(root + " [data-tg='%d']" % i, "data-v")
+
+            def tap_tile(i, plus):
+                pg.evaluate("""([i,plus])=>{const t=document.querySelectorAll('#tbl .t')[i],r=t.getBoundingClientRect();
+                    tileTap({currentTarget:t,clientX:plus?r.right-4:r.left+4},i)}""", [i, plus])
+            assert tot(0) == ""
+            for _ in range(7):
+                tap_tile(0, False)
+                pg.wait_for_timeout(60)
+            tap_tile(2, True)
+            assert (tot(0), tot(1), tot(2)) == ("\u22127", "", "+1"), (tot(0), tot(2))
+            pg.wait_for_timeout(1300)                   # still there after the once-a-second redraw
+            assert tot(0) == "\u22127" and pg.locator("#tbl [data-tg='0']").is_visible()
+            inside = pg.evaluate("""()=>{const g=document.querySelector("#tbl [data-tg='0']").getBoundingClientRect(),
+                t=document.querySelector('#tbl .t').getBoundingClientRect();return g.left>=t.left&&g.right<=t.right&&g.bottom<=t.bottom}""")
+            assert inside
+            shot("0-tap-total")
+            pg.evaluate("for(let k=0;k<9;k++)act('p=3&d=-1')")        # fast taps: the number keeps up with the total
+            pg.wait_for_function("document.querySelectorAll('#tbl .t .l')[3].textContent=='31'", timeout=600)
+            tap_tile(0, True)                           # carries on from the same group
+            assert tot(0) == "\u22126"
+            pg.wait_for_timeout(3000)
+            assert tot(0) == "" and tot(2) == "" and json.loads(get("/state"))["players"][0]["life"] == 34
+            tap_tile(0, False)                          # a new group starts from nothing
+            assert tot(0) == "\u22121"
+            pg.locator("#tbl .t").nth(1).click()
+            pg.click("#sh button:has-text('−5') >> nth=0")
+            assert tot(1, "#sh") == "\u22125"
+            pg.click("#sh button:has-text('Close')")
+            pg.route("**/act?p=3&d=1", lambda r: r.abort())      # didn't reach the board: not counted
+            pg.evaluate("act('p=3&d=1').catch(()=>{})")
+            pg.wait_for_timeout(200)
+            assert tot(3) == "0"
+            pg.unroute("**/act?p=3&d=1")
+            get("/act?newgame=1&np=4&life=40")
+            pg.wait_for_timeout(3000)
+
+            # Thin seats (7+ players, phone upright): the name strip opens the
+            # sheet, everything else is -1 / +1, right up to the middle
+            for n in (7, 8, 10):
+                get("/act?newgame=1&np=%d&life=40" % n)
+                pg.wait_for_function("n=>document.querySelectorAll('#tbl .t').length==n", arg=n)
+                pg.wait_for_timeout(200)
+                r = pg.evaluate("(()=>{const r=document.querySelectorAll('#tbl .t')[1].getBoundingClientRect();return [r.left,r.top,r.width,r.height]})()")
+                assert pg.locator("#tbl .t.th").count() >= n - 1 and r[3] >= 190, (n, r)
+                for fx, fy, life in ((0.46, 0.55, 39), (0.05, 0.95, 38), (0.54, 0.3, 39), (0.95, 0.55, 40)):
+                    pg.mouse.click(r[0] + r[2] * fx, r[1] + r[3] * fy)
+                    pg.wait_for_timeout(250)
+                    assert json.loads(get("/state"))["players"][1]["life"] == life, (n, fx, fy)
+                    assert not pg.locator("#sheet").is_visible()
+                pg.mouse.click(r[0] + r[2] / 2, r[1] + 16)
+                assert pg.locator("#sheet").is_visible()
+                if n == 8:
+                    # the app's back button: closes the window, then other tabs go to the table
+                    assert pg.evaluate("appBack()") == 1 and not pg.locator("#sheet").is_visible()
+                    tab("setup")
+                    assert pg.evaluate("appBack()") == 1 and pg.locator("#tbl").is_visible()
+                    assert pg.evaluate("appBack()") == 0
+                    get("/act?p=1&ck=0&cmdr=" + urllib.parse.quote("Atraxa, Praetors' Voice"))
+                    get("/act?p=1&c=2&d=3")
+                    pg.wait_for_timeout(1200)
+                    shot("0-thin-seats")
+                    get("/act?p=1&ck=0&cmdr=")
+                else:
+                    pg.click("#sh button:has-text('Close')")
+            get("/act?newgame=1&np=4&life=40")
+            pg.wait_for_function("document.querySelectorAll('#tbl .t').length==4")
+            pg.wait_for_timeout(3000)
+
             # Seat order for every table size: seat 1 top left, then clockwise
             import math
             lay = pg.evaluate("L")

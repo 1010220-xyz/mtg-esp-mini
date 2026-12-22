@@ -166,12 +166,23 @@ def page(d, shots):
         hp.goto(a.url + "/")
         hp.wait_for_selector("#tbl .t")
         assert hp.get_attribute("text=Stop hosting", "href") == "mtgesp://stop"
+        hp.evaluate("for(let k=0;k<7;k++)act('p=1&d=-1');act('p=6&d=1');act('p=6&d=1')")
+        hp.wait_for_timeout(700)
         hp.screenshot(path=os.path.join(shots or d, "host-landscape.png"))
         hp.set_viewport_size({"width": 411, "height": 860})
+        hp.evaluate("for(let k=0;k<12;k++)act('p=1&d=-1')")
         hp.wait_for_timeout(1300)
         hp.screenshot(path=os.path.join(shots or d, "host-portrait.png"))
         pg.click("text=Show join codes")
         pg.wait_for_selector("#open")
+        # Android's back button, with the app's own script: join codes -> table
+        import re
+        src = open(os.path.join(HERE, "../android/app/src/main/java/xyz/mtgesp/mini/MainActivity.java")).read()
+        js = "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', re.search(r"BACK = (.*?);\n", src, re.S).group(1)))
+        assert pg.evaluate(js) == 1
+        pg.wait_for_selector("#tbl .t")
+        assert pg.locator("#tbl").is_visible()
+        assert pg.evaluate(js) == 0
         b.close()
     a.quit()
     assert not errors, errors

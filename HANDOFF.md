@@ -461,7 +461,28 @@ tag is the same number with a v (`v0.1.04`).
     (Stop only on the host: user agent `MTGESPHost`, link `mtgesp://stop`,
     the app asks first). The address is on Join and Setup. A yellow line
     shows only for "Waiting for a network" or a hotspot problem.
-  - Tested: `test_page.py` (landscape, 2-10 players), `test_app.py`.
+  - **Tap totals** (the user's ask): while you tap life up or down, a small
+    pill under the number adds up that group of taps ("−7"), and goes away
+    2.5 s after the last tap (`TGMS`, `tgAdd`, `tgEl` in page.h). On the
+    Table, the Me card and the seat's sheet. Each seat has its own; only
+    the phone doing the tapping sees it. Not for commander damage, group
+    changes or undo. Page only.
+  - After fast taps the life number could lag up to a second (a refresh
+    asked for while another was on its way was dropped): `load(1)` asks
+    again.
+  - **Thin seats** (under 110 px wide: 7+ players, phone upright; the
+    user: area too small): the shaded name strip opens the seat's sheet;
+    all the rest is -1 (left half) / +1 (right half). The table is also
+    taller with 7+ players. Wider seats work as before.
+  - **App back button**: closes an open window, else goes to the Table tab
+    (also from the join codes); on the Table, two presses within 2 s
+    leave the app (hosting keeps running). `appBack()` in page.h,
+    `onBackPressed` in MainActivity.java.
+  - Commander name screen: it redrew itself just after opening, which
+    could drop the keyboard and lose a quick Enter (and failed GitHub's
+    page test now and then). Now it redraws only when the list changed.
+  - Tested: `test_page.py` (landscape, 2-10 players; tap totals; thin
+    seats; appBack), `test_app.py`. The back button itself needs a phone.
 
 ## Next steps
 

@@ -13,6 +13,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
@@ -25,6 +26,7 @@ import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -41,6 +43,8 @@ public class MainActivity extends Activity {
     private TextView status, startMsg;
     private WebView web;
     private boolean showing;                   /* the game page is loaded */
+    private long lastBack;
+    private Toast toast;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -96,10 +100,28 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    /** Back goes to the table first (from the join codes, another tab or an open window). */
+    private static final String BACK = "(function(){if(location.pathname=='/join'){try{localStorage.setItem('knobbyTab','table')}catch(e){}"
+            + "location.replace('/');return 1}return window.appBack?appBack():0})()";
+
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() {
-        if (HostService.running && web.canGoBack()) web.goBack();
-        else moveTaskToBack(true);             /* hosting carries on */
+        if (HostService.running) web.evaluateJavascript(BACK, r -> { if (!"1".equals(r)) backTwice(); });
+        else backTwice();
+    }
+
+    /** Leaving takes two presses, so a stray one mid-game does nothing. */
+    private void backTwice() {
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastBack < 2000) {
+            lastBack = 0;
+            if (toast != null) toast.cancel();
+            moveTaskToBack(true);              /* hosting carries on */
+            return;
+        }
+        lastBack = now;
+        toast = Toast.makeText(this, HostService.running ? "Press back again to leave. Hosting keeps running." : "Press back again to leave", Toast.LENGTH_SHORT);
+        toast.show();
     }
 
     private void show() {

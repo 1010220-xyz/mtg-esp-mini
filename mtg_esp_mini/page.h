@@ -45,6 +45,14 @@ header{order:2;padding:0 12px;gap:12px}header b{display:none}#gsw button{padding
 .t.nw .cm{font-size:10px;line-height:1.3;padding:0 3px 1px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.t.nw.hc{padding-bottom:26px}
 /* keep the faint -/+ marks level with the number when the name pushes it up */
 .t.hc .pm{bottom:16px}.t.nw.hc .pm{bottom:26px}.card .cm{font-size:15px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t .l{position:relative}
+/* thin seats: the name strip is a button (THN px high), the rest is all -1 / +1 */
+.t.th .n{top:0;height:34px;line-height:34px;background:rgba(0,0,0,.2);border-bottom:1px solid rgba(0,0,0,.35)}
+.t.th{padding-top:34px}.t.th .pm{top:34px}
+/* the total of a group of taps, just under the life number (beside it on the seat's sheet) */
+.tg{position:absolute;left:50%;top:100%;transform:translateX(-50%);z-index:1;pointer-events:none;background:rgba(0,0,0,.82);color:#fff;border-radius:11px;padding:3px 9px;font-size:17px;line-height:1;font-weight:800;font-style:normal;white-space:nowrap}
+.tg::after{content:attr(data-v)}.tg[data-v=""]{display:none}
+.tg.bg{font-size:24px;padding:5px 14px;border-radius:17px}.tg.sd{left:100%;top:50%;transform:translateY(-50%);margin-left:12px;font-size:20px}
 .t .fl{position:absolute;top:0;bottom:0;background:rgba(255,255,255,.28);pointer-events:none;animation:fl .35s forwards}
 @keyframes fl{to{opacity:0}}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:6px;background:#15151f;border:2px solid #333;padding:0 8px;font-size:13px;white-space:nowrap}
@@ -103,7 +111,7 @@ canvas{width:100%;background:#0b0b16;border-radius:8px}
 <div id="top"><header><b>MTG-ESP Mini</b><span id="gsw"></span><span id="hl"><a id="wl" href="/wifi">Wi-Fi</a></span></header>
 <nav id="nav"><button data-t="table">Table</button><button data-t="me">Me</button><button data-t="game">Game</button><button data-t="tools">Tools</button><button data-t="setup">Setup</button></nav></div>
 
-<div id="p-table"><div id="tbl"></div><div id="rotb"></div><p class="hint">Tap left of a life total for −1, right of it for +1. Tap the number for damage, counters, name, colour and result. Tap the timer bar to pass the turn.</p></div>
+<div id="p-table"><div id="tbl"></div><div id="rotb"></div><p class="hint">Tap left of a life total for −1, right of it for +1. Tap the number (or the name, when seats are narrow) for damage, counters, name, colour and result. Tap the timer bar to pass the turn.</p></div>
 <div id="p-me"><div id="mev"></div></div>
 
 <div id="p-turn" class="sec"><h3>Turn</h3>
@@ -235,7 +243,18 @@ let GM=0,GA=1,GW=-1,DS=null,HU=200,SH=0;
 const $=id=>document.getElementById(id);
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 function fmt(ms){let s=Math.floor(ms/1000);return s>=3600?Math.floor(s/3600)+'h'+String(Math.floor(s/60)%60).padStart(2,'0'):Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
-function act(q){return fetch('/act?'+q).then(()=>load());}
+/* Running total of a group of life taps on one seat ("−7" under the number):
+   it adds up while you keep tapping and goes away TGMS after the last tap.
+   This phone's taps only. Drawn from the data-v attribute (CSS), so a
+   redraw in between keeps it. */
+const TG={},TGMS=2500;
+const tgTx=i=>{const g=TG[G+'-'+i];return g?(g.d>0?'+':g.d<0?'−':'')+Math.abs(g.d):'';};
+const tgEl=(i,c)=>`<i class="tg ${c||''}" data-tg="${i}" data-v="${tgTx(i)}"></i>`;
+function tgShow(i){document.querySelectorAll('[data-tg="'+i+'"]').forEach(e=>e.dataset.v=tgTx(i));}
+function tgAdd(i,d){const k=G+'-'+i,g=TG[k]||(TG[k]={d:0});g.d+=d;clearTimeout(g.t);g.t=setTimeout(()=>{delete TG[k];tgShow(i);},TGMS);tgShow(i);}
+/* every life button and tap comes through here as p=SEAT&d=AMOUNT; one that didn't reach the board is taken off the total again */
+function act(q){const m=/^p=(\d+)&d=(-?\d+)$/.exec(q);if(m)tgAdd(+m[1],+m[2]);
+ return fetch('/act?'+q).then(()=>load(1),e=>{if(m)tgAdd(+m[1],-m[2]);throw e;});}
 function pb(i,p,on,click,extra){return `<button class="${on?'sel':''}" style="background:${p.color};color:${p.text}" onclick="${click}">${extra||''}${esc(p.name)}</button>`;}
 for(let i=1;i<=8;i++)$('dn').innerHTML+=`<option>${i}</option>`;
 [4,6,8,10,12,20,100].forEach(v=>$('ds').innerHTML+=`<option ${v==20?'selected':''} value="${v}">d${v}</option>`);
@@ -283,15 +302,20 @@ function tileHTML(i,p){let b=cBadges(p);if(p.up>0)b.unshift('UC: pick!');else if
  if(S.monarch==i)b.unshift('♛');if(S.initiative==i)b.unshift('Init');if(p.r==3)b.unshift('Won');
  let t='';if(S.tracker&&S.turn>0){t=S.clock>0?fmt(Math.max(0,S.clock*60000-p.t)):fmt(p.t);}
  return `<div class="n">${(S.active==i?'▶ ':'')+(i==me?'★ ':'')+esc(p.name)}${p.team?' ('+p.team+')':''}</div>
- <div class="l">${p.life}</div><div class="tm">${t}</div><div class="bd">${b.join(' · ')}</div>
+ <div class="l">${p.life}${tgEl(i)}</div><div class="tm">${t}</div><div class="bd">${b.join(' · ')}</div>
  <div class="pm" style="left:0">−</div><div class="pm" style="right:0">+</div>${cmdrs(p).length?`<div class="cm">${cmdrLinks(p)}</div>`:''}`;}
 /* a tap on a seat: left of the life number takes 1, right of it adds 1,
-   on the number (its width, any height) opens the seat's sheet */
+   on the number (its width, any height) opens the seat's sheet.
+   Thin seats (.th, 7+ players on an upright phone) have no room for three
+   zones side by side: the name strip on top opens the sheet, and the whole
+   rest of the seat is -1 on its left half, +1 on its right half. */
+const THN=34;   /* height of a thin seat's name strip */
 function tileTap(e,i){const t=e.currentTarget,l=t.querySelector('.l');if(!l)return sheet(i);
  const tr=t.getBoundingClientRect(),lr=l.getBoundingClientRect(),x=e.clientX;
- const d=x<lr.left?-1:x>lr.right?1:0;if(!d)return sheet(i);
+ const th=t.classList.contains('th'),mid=(tr.left+tr.right)/2;
+ const d=th?(e.clientY<tr.top+THN?0:x<mid?-1:1):x<lr.left?-1:x>lr.right?1:0;if(!d)return sheet(i);
  const f=document.createElement('div');f.className='fl';
- f.style.cssText=d<0?`left:0;width:${lr.left-tr.left}px`:`right:0;width:${tr.right-lr.right}px`;t.appendChild(f);
+ f.style.cssText=th?`${d<0?'left':'right'}:0;top:${THN}px;width:50%`:d<0?`left:0;width:${lr.left-tr.left}px`:`right:0;width:${tr.right-lr.right}px`;t.appendChild(f);
  act('p='+i+'&d='+d);}
 const LAND=matchMedia('(orientation:landscape) and (max-height:520px) and (min-width:560px)');
 function drawTable(){const n=S.players.length,tb=$('tbl'),fl=rotOn(LY(n),n);
@@ -300,12 +324,12 @@ function drawTable(){const n=S.players.length,tb=$('tbl'),fl=rotOn(LY(n),n);
  $('rotb').innerHTML=n>1?`<span>${fl?(rot=='me'?'Your side':'Turned round'):'Standard view'}</span><button onclick="rotTap()">⟲ Rotate table</button>`:'';
  const W=tb.clientWidth,land=LAND.matches,
   /* on its side: everything below the tabs, so the whole table fits the screen */
-  H=Math.round(land?Math.max(170,innerHeight-tb.offsetTop-4):Math.min(W*0.9,innerHeight*0.6)),ST=n>1?(land?30:36):0;tb.style.height=H+'px';
+  H=Math.round(land?Math.max(170,innerHeight-tb.offsetTop-4):Math.min(W*(n>6?1.15:0.9),innerHeight*0.6)),ST=n>1?(land?30:36):0;tb.style.height=H+'px';
  let h='',sl=0,sr=W;lay.forEach(r=>{if(r[3]>=240&&n>1){if(r[0]==0)sl=Math.max(sl,r[2]*W/320);else sr=Math.min(sr,r[0]*W/320);}});
  for(let i=0;i<n;i++){const r=lay[i],p=S.players[i];let x=r[0]*W/320,w=r[2]*W/320,y,hh;
   if(r[3]>=240||n==1){y=0;hh=H;}else if(r[1]<120){y=0;hh=(H-ST)/2;}else{y=(H+ST)/2;hh=(H-ST)/2;}
   const fs=Math.max(18,Math.min(w*(w<90?0.36:0.42),hh*0.42));   /* 9-10 seats: a bit smaller, wider -/+ zones */
-  h+=`<div class="t${p.out?' out':''}${i==me?' me':''}${cmdrs(p).length?' hc':''}${w<130?' nw':''}" onclick="tileTap(event,${i})" style="left:${x}px;top:${y}px;width:${w}px;height:${hh}px;background:${p.color};color:${p.text}">${tileHTML(i,p).replace('class="l"','class="l" style="font-size:'+fs+'px"').replace('class="n"','class="n" style="font-size:'+Math.max(12,Math.min(18,w/7))+'px"')}</div>`;}
+  h+=`<div class="t${p.out?' out':''}${i==me?' me':''}${cmdrs(p).length?' hc':''}${w<130?' nw':''}${w<110?' th':''}" onclick="tileTap(event,${i})" style="left:${x}px;top:${y}px;width:${w}px;height:${hh}px;background:${p.color};color:${p.text}">${tileHTML(i,p).replace('class="l"','class="l" style="font-size:'+fs+'px"').replace('class="n"','class="n" style="font-size:'+Math.max(12,Math.min(18,w/7))+'px"')}</div>`;}
  if(n>1)h+=`<div id="strip" class="bar" onclick="if(S.turn>0)act('pass=1')" style="top:${(H-ST)/2}px;height:${ST}px;left:${sl}px;width:${sr-sl}px">${stripTx()}</div>`;
  tb.innerHTML=h;}
 
@@ -317,7 +341,7 @@ function drawMe(){const n=S.players.length,m=$('mev');
  let t='';if(S.tracker&&S.turn>0)t=S.clock>0?'Clock '+fmt(Math.max(0,S.clock*60000-p.t)):'My time '+fmt(p.t);
  let h=`<div class="card${p.out?' out':''}" style="background:${p.color};color:${p.text}">
  <div class="nm">${mine?'▶ ':''}${esc(p.name)}${p.team?' (team '+p.team+')':''}${p.out?' · out':''}</div>${cmdrs(p).length?`<div class="cm">${cmdrLinks(p)}</div>`:''}
- <div class="big">${p.life}</div><div class="sub">${[t].concat(badges(me,p)).filter(x=>x).join(' · ')}</div>
+ <div class="big"><span style="position:relative">${p.life}${tgEl(me,'bg')}</span></div><div class="sub">${[t].concat(badges(me,p)).filter(x=>x).join(' · ')}</div>
  <div class="pmrow"><button onclick="act('p=${me}&d=-5')">−5</button><button onclick="act('p=${me}&d=-1')">−1</button><button onclick="act('p=${me}&d=1')">+1</button><button onclick="act('p=${me}&d=5')">+5</button></div>
  <div class="pmrow"><button style="font-size:16px" onclick="sheet(${me})">Damage, counters &amp; more</button><button style="font-size:16px" onclick="GM=0;GW=me;setTab('game')">Drain / group</button></div></div>`;
  if(n>1)h+=`<div class="bar" onclick="if(S.turn>0)act('pass=1')">${stripTx()}</div>`;
@@ -606,10 +630,14 @@ function seatSend(q){q.reduce((a,x)=>a.then(()=>fetch('/act?'+x)),Promise.resolv
 
 /* ---------- sheets: player, name, colour ---------- */
 function closeS(){open=-1;kind='';SW=null;$('sheet').style.display='none';}
+/* the Android app's back button: closes an open window, else goes to the
+   Table tab. 0 = already there (the app then asks for a second press) */
+function appBack(){if($('sheet').style.display=='block'){if(kind=='b')bCancel();else{AP=null;closeS();}return 1;}
+ if(tab!='table'){setTab('table');return 1;}window.scrollTo(0,0);return 0;}
 function showS(h,keep){const st=$('sh').scrollTop;$('sh').innerHTML=h;$('sheet').style.display='block';if(keep)$('sh').scrollTop=st;}
 function sheet(i,keep){if(!S||!S.players[i])return;open=i;kind='p';const p=S.players[i];
  let h=`<div class="row" style="justify-content:space-between"><b style="font-size:18px">${esc(p.name)}${p.out?' (out)':''}</b><button onclick="closeS()">Close</button></div>
- <div class="row" style="justify-content:center;font-size:40px;font-weight:800">${p.life}</div>
+ <div class="row" style="justify-content:center;font-size:40px;font-weight:800"><span style="position:relative">${p.life}${tgEl(i,'sd')}</span></div>
  <div class="row" style="justify-content:center"><button onclick="act('p=${i}&d=-5')">−5</button><button onclick="act('p=${i}&d=-1')">−1</button><button onclick="act('p=${i}&d=1')">+1</button><button onclick="act('p=${i}&d=5')">+5</button></div>
  <div class="row"><button onclick="${i==me?'setMe(-1)':'iAm('+i+')'}">${i==me?'★ This is me (tap to clear)':'This is me'}</button>
  <button onclick="act('partner=${i}&on=${p.pt?0:1}')">Partner: ${p.pt?'On':'Off'}</button></div>
@@ -664,7 +692,8 @@ function cmdrSheet(i,fresh){open=i;kind='k';const p=S.players[i],cm=p.cm||['',''
  <p class="hint" style="text-align:left;margin:0">Shown at the bottom of the seat on the table. Tap the name there to look the card up on Scryfall.${isDef(p.name)?'':' Commanders saved here are offered again next time '+esc(p.name)+' plays.'}</p>`;
  showS(h);
  if(!fresh){setTimeout(()=>{const e=$('cmi0');if(e&&!cm[0]&&!hi.length)e.focus();},50);
-  lists().then(()=>{if(kind=='k'&&open==i){const v=[0,1].map(k=>$('cmi'+k)?$('cmi'+k).value:null),f=CMF;cmdrSheet(i,true);v.forEach((x,k)=>{if(x!=null&&$('cmi'+k))$('cmi'+k).value=x;});CMF=f;}});}}
+  /* redraw only if the "Played before" list really changed, and keep the typing and the cursor's box (a redraw took the keyboard away and lost a quick Enter) */
+  lists().then(()=>{if(kind=='k'&&open==i&&cmdHist(p.name).join('\n')!=hi.join('\n')){const v=[0,1].map(k=>$('cmi'+k)?$('cmi'+k).value:null),f=CMF,a=document.activeElement.id;cmdrSheet(i,true);v.forEach((x,k)=>{if(x!=null&&$('cmi'+k))$('cmi'+k).value=x;});if(/^cmi/.test(a)&&$(a))$(a).focus();CMF=f;}});}}
 let CMF=0;   /* the commander box a "Played before" tap fills: the last one tapped into */
 function cmdHist(n){if(!LI||!LI.cmdh||isDef(n))return [];const l=n.toLowerCase(),e=LI.cmdh.find(x=>x[0].toLowerCase()==l);return e?e.slice(1):[];}
 function cmPick(b){const c=b.dataset.c;let k=CMF;if(!$('cmi'+k))k=0;$('cmi'+k).value=c;
@@ -709,12 +738,15 @@ function draw(){meFollow();if(S.active!==GWA){GWA=S.active;GW=-1;}   /* the turn
  $('pz').textContent=S.paused?'Resume':'Pause';$('trk').textContent='Turn Tracker: '+(S.tracker?'ON':'OFF');
  if(tab=='table')drawTable();else if(tab=='me')drawMe();else if(tab=='game')drawGame();else if(tab=='setup')drawSetup();
  if(open>=0&&kind=='p')sheet(open,true);if(kind=='w')seatWiz(true);}
-function load(){if(busy)return;busy=true;const g0=G;fetch('/state').then(r=>r.json()).then(s=>{busy=false;
+/* one request at a time; after a tap (now=1) with one already on its way, ask again
+   when it's back, since that answer may be from before the tap */
+let again=0;
+function load(now){if(busy){if(now)again=1;return;}busy=true;again=0;const g0=G;fetch('/state').then(r=>r.json()).then(s=>{busy=false;if(again)setTimeout(load,0);
  if(G!=g0)return;                     /* switched games while this was on its way */
  if(s.g!=G){setGame(s.g);if(s.two||location.pathname!='/')gUrl();}   /* Game B is off: back to A (and /game/A) */
  else if(s.two)gUrl();                /* two games: the address shows which one */
  S=s;if(me>=S.players.length)me=-1;
- const a=document.activeElement;if(a&&a.tagName=='INPUT')return;draw();}).catch(()=>{busy=false;});}
+ const a=document.activeElement;if(a&&a.tagName=='INPUT')return;draw();}).catch(()=>{busy=false;again=0;});}
 function chart(){Promise.all([fetch('/chart').then(r=>r.json()),fetch('/state').then(r=>r.json())]).then(([c,s])=>{
  const cv=$('cv'),x=cv.getContext('2d'),W=cv.width,H=cv.height,N=40,n=s.players.length;let span=60000;
  c.ev.forEach(e=>{if(e[0]<n)span=Math.max(span,e[2]);});
