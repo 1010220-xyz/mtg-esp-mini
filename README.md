@@ -62,6 +62,12 @@ from the list, which comes from [Scryfall](https://scryfall.com). The phone
 needs internet for this: mobile data while on the board's hotspot, or the
 house Wi-Fi. Without it you can still save the name as typed.
 
+### Card lookup
+
+Tools → **Card lookup**: type a few letters and up to six matching cards
+appear. Tap one to open it on Scryfall, or tap the last option to search
+Scryfall for exactly what you typed. The phone needs internet for this too.
+
 ### Table ends
 
 Setup → Game options (and the seating screen) → **Table ends**: No ends,

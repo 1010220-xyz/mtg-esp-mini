@@ -1,7 +1,7 @@
 /* MTG-ESP Mini: the phone page. Started as a copy of MTG-ESP's page
    (knobby_web.cpp) so both look and work the same; changes: no display
    settings (Setup > Device instead), Interplanar Tunnel picks here,
-   seating screen, Undercity, custom counters, card lookup (Scryfall),
+   seating screen, Undercity, custom counters, card lookup (Scryfall, with matches while typing),
    two games on one board (Game A / Game B switch at the top),
    commander history (Played before, on the Commander screen),
    commanders picked from Scryfall's list,
@@ -107,9 +107,10 @@ canvas{width:100%;background:#0b0b16;border-radius:8px}
 .smap{position:relative;width:100%;padding-top:62%;margin:8px 0}
 .smap button{position:absolute;border:2px solid #000;border-radius:6px;padding:2px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:15px;font-weight:700;overflow:hidden;white-space:nowrap}
 .smap button small{font-size:11px;font-weight:400;opacity:.8}
-/* the Scryfall matches under a commander box */
+/* the Scryfall matches under a commander box and under Tools > Card lookup (there each one is a link) */
 .cmr{margin:0 0 6px}.cmr p{margin:4px 0;font-size:14px;color:#ccc}.cmr button{display:block;width:100%;text-align:left;margin:4px 0}
-.cmr button small{display:block;font-weight:400;font-size:12px;opacity:.75}.cmr .ok{color:#80e08a}
+.cmr button small,.cmr a small{display:block;font-weight:400;font-size:12px;opacity:.75}
+.cmr a{display:block;margin:4px 0;padding:9px 12px;border-radius:8px;background:#2a2a40;color:#fff;font-weight:600;text-decoration:none;overflow-wrap:anywhere}.cmr a.all{background:none;border:1px solid #80cbc4;color:#80cbc4}.cmr .ok{color:#80e08a}
 /* Played before: a commander chip with its small forget button */
 .chp{display:inline-flex;max-width:100%;min-width:0}.chp button:first-child{border-radius:8px 0 0 8px;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chp button.x{border-radius:0 8px 8px 0;padding:0 9px;opacity:.7;margin-left:1px}
 .smap button.emp{background:#22222f!important;color:#bbb!important;border:2px dashed #666;font-weight:400}
@@ -134,9 +135,10 @@ canvas{width:100%;background:#0b0b16;border-radius:8px}
 <div id="p-tools">
 <div class="sec"><h3>Card lookup</h3>
 <form id="cardf" class="row" action="https://scryfall.com/search" method="get" target="_blank" rel="noopener" onsubmit="return $('cardq').value.trim()!=''">
-<input id="cardq" name="q" placeholder="Card name" autocomplete="off" autocapitalize="words" enterkeyhint="search" style="flex:1;min-width:0">
+<input id="cardq" name="q" placeholder="Type a few letters, then pick" oninput="clType()" autocomplete="off" autocapitalize="words" enterkeyhint="search" style="flex:1;min-width:0">
 <button class="go" type="submit">Search</button></form>
-<p class="hint" style="text-align:left;margin:0">Opens Scryfall in a new tab (text, rulings, legality). The phone needs internet, e.g. mobile data.</p></div>
+<div class="cmr" id="clr"></div>
+<p class="hint" style="text-align:left;margin:0">Tap a card to open it on Scryfall in a new tab (text, rulings, legality). The phone needs internet, e.g. mobile data.</p></div>
 <div class="sec"><h3>Dice &amp; Random</h3>
 <div class="row"><select id="dn"></select><select id="ds"></select><button class="go" onclick="rnd('dice='+$('dn').value+'&sides='+$('ds').value,'Rolling...')">Roll</button>
 <button onclick="rnd('coin=1','Flipping coin...')">Flip coin</button></div>
@@ -718,19 +720,21 @@ const cmKey=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').r
 function cmCut(n){n=n.split(' // ')[0];const b=t=>new TextEncoder().encode(t).length;
  while(b(n)>39)n=n.includes(' ')?n.slice(0,n.lastIndexOf(' ')).replace(/[ ,&-]+$/,''):n.slice(0,-1);return n;}
 function cmOk(k){const e=$('cmi'+k),v=e?e.value.trim():'';return !v||v==CMV[k];}
-function cmAsk(q){if(CMC[q])return Promise.resolve(CMC[q]);
+/* all=1 (Tools > Card lookup): any card, not only commanders */
+function cmAsk(q,all){const key=(all?'*':'')+q;if(CMC[key])return Promise.resolve(CMC[key]);
  const off={st:'off',list:[]};
- const go=()=>{if(CMC[q])return CMC[q];if(Date.now()<CMX)return off;CMN=Date.now()+600;
+ const go=()=>{if(CMC[key])return CMC[key];if(Date.now()<CMX)return off;CMN=Date.now()+600;
   const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);
-  const u='(is:commander or t:background) '+q.split(' ').map(w=>'name:"'+w+'"').join(' ');
+  const u=(all?'':'(is:commander or t:background) ')+q.split(' ').map(w=>'name:"'+w+'"').join(' ');
   return F0('https://api.scryfall.com/cards/search?unique=cards&order=edhrec&q='+encodeURIComponent(u),{signal:c.signal}).then(r=>{
    if(r.status==404)return {data:[]};             /* Scryfall's answer for no matches */
    if(r.status==429)CMX=Date.now()+30000;
    if(!r.ok)throw 0;return r.json();}).then(j=>{
-   const l=(j.data||[]).map(x=>({n:String(x.name||''),t:String(x.type_line||'').split(' // ')[0]})).filter(x=>x.n);
+   const l=(j.data||[]).map(x=>({n:String(x.name||''),t:String(x.type_line||'').split(' // ')[0],u:String(x.scryfall_uri||'')})).filter(x=>x.n);
    /* names that start with the typing first, then the most played */
    const a=l.filter(x=>cmKey(x.n).startsWith(q)),b=l.filter(x=>!cmKey(x.n).startsWith(q));
-   return CMC[q]={st:l.length?'list':'none',list:a.concat(b)};}).catch(()=>off).finally(()=>clearTimeout(t));};
+   if(all)a.sort((x,y)=>clSame(y,q)-clSame(x,q));   /* the exact name on top: "Opt" before "Opt..." */
+   return CMC[key]={st:l.length?'list':'none',list:a.concat(b)};}).catch(()=>off).finally(()=>clearTimeout(t));};
  return CMP=CMP.then(()=>new Promise(d=>setTimeout(d,Math.max(0,CMN-Date.now())))).then(go);}
 function cmFind(k){const q=cmKey($('cmi'+k).value);if(!q){CMS[k]={st:'none',list:[]};cmDraw(k);return Promise.resolve();}
  CMS[k]={st:'wait',list:[]};cmDraw(k);
@@ -761,6 +765,21 @@ function cmdrSave(i){const bad=[0,1].filter(k=>$('cmi'+k)&&!cmOk(k));
   const x=s.list.find(x=>[x.n,x.n.split(' // ')[0],cmCut(x.n)].some(n=>cmKey(n)==q));if(x)cmSet(k,x.n);});})).then(()=>{
   if(kind!='k'||open!=i)return;
   if([0,1].every(cmOk))cmdrSave(i);else $('cmmsg').textContent='Not saved yet: pick the card from the list first.';});}
+/* Tools > Card lookup: up to 6 matching cards while typing (same search as the commander
+   box), each a link to its own page, and always last a plain Scryfall search for the text */
+let CLT=0;
+const clSame=(x,q)=>x.n.split(' // ').concat(x.n).some(n=>cmKey(n)==q)?1:0;
+function clType(){clearTimeout(CLT);const q=cmKey($('cardq').value);if(q.length<3){clDraw(null);return;}
+ clDraw({st:'wait'});CLT=setTimeout(clFind,500);}
+function clFind(){const q=cmKey($('cardq').value);if(!q)return;clDraw({st:'wait'});
+ cmAsk(q,1).then(r=>{if(cmKey($('cardq').value)==q)clDraw(r);});}   /* else: typed on */
+function clDraw(s){const v=$('cardq').value.trim(),st=s&&s.st,to=(u,c,t)=>`<a href="${esc(u)}" target="_blank" rel="noopener"${c}>${t}</a>`;let h='';
+ if(st=='wait')h='<p>Searching Scryfall…</p>';
+ else if(st=='off')h='<p>Can\'t get the list from Scryfall. This phone needs internet: mobile data on, or the house Wi-Fi.</p><button onclick="clFind()">Try again</button>';
+ else if(st=='none')h='<p>No card with that name.</p>';
+ else if(st=='list')h=s.list.slice(0,6).map(x=>to(x.u.startsWith('https://scryfall.com/')?x.u:SF(x.n),'',esc(x.n)+`<small>${esc(x.t)}</small>`)).join('');
+ if(v)h+=to(SF(v),' class="all"',`Search Scryfall for “${esc(v)}”`);
+ $('clr').innerHTML=h;}
 function colorSheet(i){open=i;kind='c';const p=S.players[i];
  let h=`<div class="row" style="justify-content:space-between"><b style="font-size:18px">Colour for ${esc(p.name)}</b><button onclick="back(${i})">Back</button></div>
  <div class="row"><button class="${p.ci<0&&!p.lc?'sel':''}" onclick="act('p=${i}&color=-1').then(()=>back(${i}))">Seat default</button>

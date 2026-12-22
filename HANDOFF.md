@@ -534,7 +534,7 @@ tag is the same number with a v (`v0.1.04`).
   - Tested: `test_page.py` (box covers the number and clears the name for
     2-10 players in landscape; taps just inside and outside it).
 
-- 0.1.18: not built yet (current `main`). Page only, for boards and the app;
+- 0.1.18: **released** (v0.1.18, 2026-12-22). Page only, for boards and the app;
   saved data kept.
   - **Commanders are picked from Scryfall** (the user's ask: "select the
     commander name from scryfall before saving"). On the Commander screen,
@@ -556,6 +556,19 @@ tag is the same number with a v (`v0.1.04`).
     `test_page.py`. **Not tried against the real Scryfall yet.**
   - Tests: boxes measured mid-redraw now wait (`bbox`), which caused the
     failed run on 578a96a.
+
+- 0.1.19: not built yet. Page only, for boards and the app; saved data kept.
+  - **Card lookup shows matches** (Tools; the user's ask: like the commander
+    box, "top 4-6 options and finally just the option to search the term").
+    3+ letters list up to six cards of any kind: the exact name first, then
+    names starting with the typing, then most played. A tap opens that
+    card's Scryfall page. Always last: `Search Scryfall for "..."`, also
+    with no match or no internet. Enter / Search still search the text.
+  - Same search queue, limits and 30 s pause as the commander box
+    (`cmAsk(q,1)`); its answers are kept apart. Code: `clType`, `clFind`,
+    `clDraw`, `clSame` in page.h.
+  - Tested with the stand-in for Scryfall in `test_page.py`. **Not tried
+    against the real Scryfall yet.**
 
 ## 7" table display (table7/)
 

@@ -290,6 +290,7 @@ def main():
 
             # Card lookup: opens Scryfall in a new tab (faked here: no internet in tests)
             pg.context.route("https://scryfall.com/**", lambda r: r.fulfill(status=200, body="scryfall", content_type="text/plain"))
+            pg.context.route("https://api.scryfall.com/**", lambda r: r.abort())     # replaced by a stand-in below
             tab("tools")
             pg.click("#cardf button")                # empty: nothing opens
             pg.wait_for_timeout(300)
@@ -302,6 +303,8 @@ def main():
             assert card.url == "https://scryfall.com/search?q=Sol+Ring", card.url
             card.close()
             shot("3a-card-lookup")
+            pg.fill("#cardq", "")
+            pg.wait_for_timeout(700)                 # let a search still under way finish
             tab("table")
 
             # Scryfall's commander search, faked (no internet in tests): the same shape of answer
@@ -312,6 +315,7 @@ def main():
                      ("Aaaa Bbbbbbbbbb Cccccccccc Dddddddddd, Eeeeeeeeee", "Legendary Creature")] + \
                     [("Test Number %d" % k, "Legendary Creature") for k in range(9)]
             scry = {"mode": "ok", "asked": []}
+            lookup = [False]                  # True while Tools > Card lookup is tested
 
             def fake_scryfall(r):
                 import re
@@ -323,14 +327,61 @@ def main():
                 head = {"Access-Control-Allow-Origin": "*"}
                 if scry["mode"] == "busy":
                     return r.fulfill(status=429, body="{}", headers=head)
-                assert "is:commander" in qs and "t:background" in qs, qs
+                assert lookup[0] or ("is:commander" in qs and "t:background" in qs), qs
+                assert not lookup[0] or "is:commander" not in qs, qs      # Card lookup: any card
                 fold = lambda t: unicodedata.normalize("NFD", t).encode("ascii", "ignore").decode().lower()
                 hit = [c for c in cards if all(w in fold(c[0]) for w in re.findall(r'name:"([^"]*)"', qs))]
                 if not hit:
                     return r.fulfill(status=404, body='{"object":"error","status":404}', headers=head)
                 r.fulfill(status=200, content_type="application/json", headers=head,
-                          body=json.dumps({"object": "list", "data": [{"name": n, "type_line": t} for n, t in hit]}))
+                          body=json.dumps({"object": "list", "data": [{"name": n, "type_line": t, "scryfall_uri": uris.get(n, "")} for n, t in hit]}))
+            uris = {"Sol Ring": "https://scryfall.com/card/x/1/sol-ring?utm_source=api", "Solemn Simulacrum": "https://evil.example/"}
             pg.context.route("https://api.scryfall.com/**", fake_scryfall)
+
+            # Card lookup lists matches while typing: any card, six at most, a plain search always last
+            lookup[0] = True
+            n_cards = len(cards)
+            cards += [("Solemn Simulacrum", "Artifact Creature"), ("Absolver Thrull", "Creature"), ("Sol Ring", "Artifact"),
+                      ("Sol", "Instant")]
+            tab("tools")
+
+            def rows():
+                pg.wait_for_function("!document.querySelector('#clr').textContent.includes('Searching')")
+                return pg.locator("#clr a").evaluate_all("a=>a.map(x=>[x.firstChild.textContent,x.href,x.target])")
+            pg.fill("#cardq", "so")                      # too short for a list: just the search
+            assert [x[0] for x in rows()] == ["Search Scryfall for \u201cso\u201d"] and not scry["asked"]
+            pg.fill("#cardq", "")
+            pg.type("#cardq", "sol", delay=40)
+            r = rows()
+            assert [x[0] for x in r] == ["Sol", "Solemn Simulacrum", "Sol Ring", "Absolver Thrull", "Search Scryfall for \u201csol\u201d"], r
+            assert len(scry["asked"]) == 1
+            assert r[2][1] == uris["Sol Ring"] and r[1][1] == "https://scryfall.com/search?q=Solemn%20Simulacrum"   # only Scryfall links
+            assert r[-1][1] == "https://scryfall.com/search?q=sol" and all(x[2] == "_blank" for x in r)
+            shot("3a2-card-matches")
+            with pg.context.expect_page() as newtab:
+                pg.click("#clr a:has-text('Sol Ring')")
+            newtab.value.wait_for_load_state()
+            assert newtab.value.url == uris["Sol Ring"]
+            newtab.value.close()
+            pg.fill("#cardq", "test number")
+            r = rows()
+            assert len(r) == 7 and r[-1][0].startswith("Search Scryfall for")
+            pg.fill("#cardq", "<b>zzz")                  # no match: the plain search is still there
+            r = rows()
+            assert "No card with that name" in pg.inner_text("#clr") and [x[0] for x in r] == ["Search Scryfall for \u201c<b>zzz\u201d"], r
+            scry["mode"] = "off"
+            pg.fill("#cardq", "thrull")
+            assert len(rows()) == 1 and "needs internet" in pg.inner_text("#clr")
+            scry["mode"] = "ok"
+            pg.click("#clr button:has-text('Try again')")
+            pg.wait_for_selector("#clr a:has-text('Absolver Thrull')")
+            pg.fill("#cardq", "krenko")                  # kept apart from the commander box's answers
+            assert len(rows()) == 3
+            pg.fill("#cardq", "")
+            assert pg.inner_text("#clr") == ""
+            lookup[0] = False
+            del cards[n_cards:]
+            tab("table")
 
             # Commander name: set on the sheet, shown on the tile, tap = Scryfall (life unchanged)
             pg.locator("#tbl .t").nth(1).click()
