@@ -500,7 +500,9 @@ tag is the same number with a v (`v0.1.04`).
   - Tested: `test_page.py` (landscape, 2-10 players; tap totals; thin
     seats; appBack), `test_app.py`.
 
-- 0.1.17: not built yet. **Same shaded tap areas on every seat** (the
+- 0.1.17: **released** (v0.1.17, commit 705c3e7, Release run 50974850852).
+  App signed with a throwaway key. Not reported yet: how it runs on a phone
+  or a board. **Same shaded tap areas on every seat** (the
   user's ask for landscape; done on all seats so there's one rule). Page
   only.
   - The shaded name strip and the shaded box behind the whole life number
