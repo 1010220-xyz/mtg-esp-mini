@@ -5,6 +5,15 @@ anything newer than this file.
 
 ## What this is
 
+**The main MTG-ESP project (the user's decision, 2026-12-21).** One game and
+one phone page, hosted by either of two things:
+- an **ESP32-C3 SuperMini board** (`mtg_esp_mini/`), or
+- an **Android phone** running the app (`android/`, read its README.md).
+
+Both use the same game.cpp, api.cpp, planes.c and page.h, so check a change
+to any of those for both. The CrowPanel / Miner version (MTG_knobby) is
+now secondary: work on it only when the user asks.
+
 Screenless MTG life counter (commander, 1 to 10 players) for the ESP32-C3
 SuperMini. The board runs a Wi-Fi hotspot, can also join home Wi-Fi, and
 serves the MTG-ESP phone page; every player uses their own phone. The game
@@ -16,9 +25,10 @@ https://github.com/1010220-xyz/mtg-esp-mini, branch `main`.
 
 ## How we work (the user's rules)
 
-- The claude.ai Project's instructions are written for MTG_knobby
-  (crowpanel-1.46 branch). For this repo: branch `main`, version in
+- Branch `main`. One version for the board and the app, in
   `mtg_esp_mini/version.h` (`MINI_VERSION`).
+- If the claude.ai Project's instructions still describe MTG_knobby
+  (crowpanel-1.46) as the main repo, they're out of date: this one is.
 - Ask before building or compiling firmware. Code changes and the PC tests
   in `test/` are fine without asking.
 - The user builds with GitHub Actions, flashes, and sends serial logs from
@@ -518,6 +528,11 @@ tag is the same number with a v (`v0.1.04`).
     2-10 players in landscape; taps just inside and outside it).
 
 ## Next steps
+
+Test glitch, not fixed: the Tests run for 578a96a (a notes-only commit)
+failed in `test_page.py` at `midw()`: `bounding_box()` came back empty,
+probably mid-redraw. The commit before it, with the same code, passed.
+Likely fix: wait for the box there, as `bbox()` already does.
 
 0001. Offer the permanent signing key for the app (android/README.md). The
    user put it off on 2026-12-21. Until then every app update means

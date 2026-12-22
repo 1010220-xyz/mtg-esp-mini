@@ -8,6 +8,11 @@ CrowPanel version.
 
 It's small and cheap enough to keep in a deck box or give away.
 
+**No board? An Android phone can host the game instead.** Everyone else,
+Android or iPhone, joins in their browser. Get the `.apk` from the
+[latest release](https://github.com/1010220-xyz/mtg-esp-mini/releases/latest);
+see [android/README.md](android/README.md).
+
 ## What you need
 
 - An ESP32-C3 SuperMini (4 MB flash, USB-C). Any board with an ESP32-C3
