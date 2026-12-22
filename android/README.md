@@ -12,7 +12,9 @@ their browser. Android 8 or newer.
   can join depends on the host phone.
 
 Hosting carries on with the screen locked. Stop it from the app or its
-notification; the game is saved.
+notification; the game is saved. The first time you host, the app asks to be
+left out of battery saving; if you skipped that and hosting cuts out, set its
+battery use to Unrestricted in Android's settings.
 
 ## Build and install
 

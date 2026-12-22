@@ -438,6 +438,9 @@ tag is the same number with a v (`v0.1.04`).
     `magic.local` name: players scan the code on `/join`.
   - Saves to files in the app: cfg, optb, game, gameb (full size, not
     packed), cmdh, 0.5 s after a change.
+  - First time hosting: asks once to be left out of battery saving
+    (`askBattery` in MainActivity.java). Google Play restricts that
+    permission, so revisit it before any store release.
   - Tested on a PC: `test/test_app.py` (saving, restart, sudden kill,
     damaged files, 12 phones at once, QR codes read back, page in app
     mode), all game and page tests. The Java was type-checked against

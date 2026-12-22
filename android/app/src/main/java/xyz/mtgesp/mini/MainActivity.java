@@ -5,12 +5,15 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -152,6 +155,29 @@ public class MainActivity extends Activity {
     private void host(boolean hotspot) {
         startMsg.setText("");
         startForegroundService(new Intent(this, HostService.class).setAction(HostService.START).putExtra(HostService.HOTSPOT, hotspot));
+        askBattery();
+    }
+
+    /** Once, on the first game: some phones shut down hosting to save battery. */
+    @SuppressLint("BatteryLife")
+    private void askBattery() {
+        SharedPreferences prefs = getSharedPreferences("app", MODE_PRIVATE);
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        if (prefs.getBoolean("askedBattery", false) || pm.isIgnoringBatteryOptimizations(getPackageName())) return;
+        prefs.edit().putBoolean("askedBattery", true).apply();
+        new AlertDialog.Builder(this)
+                .setTitle("Keep the game running?")
+                .setMessage("Android may stop hosting to save battery while the screen is off, which disconnects everyone. "
+                        + "Tap Continue, then Allow, to prevent that. It only uses extra battery while you're hosting.")
+                .setPositiveButton("Continue", (d, w) -> {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
+                    } catch (RuntimeException e) {     /* this phone has no such question: open the app's settings */
+                        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+                    }
+                })
+                .setNegativeButton("Not now", null)
+                .show();
     }
 
     /* ---------- the page ---------- */
