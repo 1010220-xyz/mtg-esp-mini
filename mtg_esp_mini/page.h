@@ -4,6 +4,7 @@
    seating screen, Undercity, custom counters, card lookup (Scryfall),
    two games on one board (Game A / Game B switch at the top),
    commander history (Played before, on the Commander screen),
+   commanders picked from Scryfall's list,
    adding a player mid-game, table ends for any player count.
    The Android app (android/) serves this same page with window.APP set:
    it leaves out the board-only parts (Wi-Fi page, chip, firmware). */
@@ -106,6 +107,9 @@ canvas{width:100%;background:#0b0b16;border-radius:8px}
 .smap{position:relative;width:100%;padding-top:62%;margin:8px 0}
 .smap button{position:absolute;border:2px solid #000;border-radius:6px;padding:2px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:15px;font-weight:700;overflow:hidden;white-space:nowrap}
 .smap button small{font-size:11px;font-weight:400;opacity:.8}
+/* the Scryfall matches under a commander box */
+.cmr{margin:0 0 6px}.cmr p{margin:4px 0;font-size:14px;color:#ccc}.cmr button{display:block;width:100%;text-align:left;margin:4px 0}
+.cmr button small{display:block;font-weight:400;font-size:12px;opacity:.75}.cmr .ok{color:#80e08a}
 /* Played before: a commander chip with its small forget button */
 .chp{display:inline-flex;max-width:100%;min-width:0}.chp button:first-child{border-radius:8px 0 0 8px;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chp button.x{border-radius:0 8px 8px 0;padding:0 9px;opacity:.7;margin-left:1px}
 .smap button.emp{background:#22222f!important;color:#bbb!important;border:2px dashed #666;font-weight:400}
@@ -681,28 +685,82 @@ function nameSheet(i){open=i;kind='n';const p=S.players[i];
  showS(h);if(!LI)lists().then(()=>{if(kind=='n'&&open==i){const v=$('nmi').value;nameSheet(i);$('nmi').value=v;}});}
 /* commander (and partner) card names for seat i: shown on the table, tap = Scryfall */
 function cmdrSheet(i,fresh){open=i;kind='k';const p=S.players[i],cm=p.cm||['',''];CMF=0;
- const box=(k,ph)=>`<input id="cmi${k}" maxlength="39" value="${esc(cm[k])}" placeholder="${ph}" autocomplete="off" autocapitalize="words" style="flex:1;min-width:0" onfocus="CMF=${k}" onkeydown="if(event.key=='Enter')cmdrSave(${i})">`;
+ if(!fresh){CMV=[cm[0]||'',cm[1]||''];CMS=[null,null];CMT.forEach(clearTimeout);}
+ const box=(k,ph)=>`<input id="cmi${k}" maxlength="39" value="${esc(cm[k])}" placeholder="${ph}" autocomplete="off" autocapitalize="words" style="flex:1;min-width:0" onfocus="CMF=${k}" oninput="cmType(${k})" onkeydown="if(event.key=='Enter')cmdrSave(${i})">`;
  let h=`<div class="row" style="justify-content:space-between"><b style="font-size:18px">Commander for ${esc(p.name)}</b><button onclick="back(${i})">Back</button></div>
- <div class="row">${box(0,'Commander card name')}</div>`;
- h+=p.pt?`<div class="row">${box(1,'Partner card name')}</div>`:`<p class="hint" style="text-align:left;margin:0 0 6px">Two commanders? Turn Partner on in the seat's sheet first.</p>`;
+ <div class="row">${box(0,'Type a few letters, then pick')}</div><div class="cmr" id="cmr0"></div>`;
+ h+=p.pt?`<div class="row">${box(1,'Partner: type, then pick')}</div><div class="cmr" id="cmr1"></div>`:`<p class="hint" style="text-align:left;margin:0 0 6px">Two commanders? Turn Partner on in the seat's sheet first.</p>`;
  /* commanders this player used before (the board remembers them by name, newest first): tap = into the box */
  const hi=cmdHist(p.name);
  if(hi.length)h+=`<h3>Played before</h3><div class="row">`+hi.map(c=>`<span class="chp"><button onclick="cmPick(this)" data-c="${esc(c)}">${esc(c)}</button><button class="x" onclick="cmForget(${i},this)" data-c="${esc(c)}" aria-label="Forget">✕</button></span>`).join('')+`</div>`;
- h+=`<div class="row"><button class="go" onclick="cmdrSave(${i})">Save</button><button onclick="['cmi0','cmi1'].forEach(x=>{if($(x))$(x).value='';})">Clear</button></div>
+ h+=`<p id="cmmsg" style="color:#ffb74d;font-size:14px;margin:4px 0"></p><div class="row"><button class="go" onclick="cmdrSave(${i})">Save</button><button onclick="[0,1].forEach(k=>{if($('cmi'+k)){$('cmi'+k).value='';cmType(k);}})">Clear</button></div>
  <p class="hint" style="text-align:left;margin:0">Shown at the bottom of the seat on the table. Tap the name there to look the card up on Scryfall.${isDef(p.name)?'':' Commanders saved here are offered again next time '+esc(p.name)+' plays.'}</p>`;
- showS(h);
+ showS(h);[0,1].forEach(cmDraw);
  if(!fresh){setTimeout(()=>{const e=$('cmi0');if(e&&!cm[0]&&!hi.length)e.focus();},50);
   /* redraw only if the "Played before" list really changed, and keep the typing and the cursor's box (a redraw took the keyboard away and lost a quick Enter) */
-  lists().then(()=>{if(kind=='k'&&open==i&&cmdHist(p.name).join('\n')!=hi.join('\n')){const v=[0,1].map(k=>$('cmi'+k)?$('cmi'+k).value:null),f=CMF,a=document.activeElement.id;cmdrSheet(i,true);v.forEach((x,k)=>{if(x!=null&&$('cmi'+k))$('cmi'+k).value=x;});if(/^cmi/.test(a)&&$(a))$(a).focus();CMF=f;}});}}
+  lists().then(()=>{if(kind=='k'&&open==i&&cmdHist(p.name).join('\n')!=hi.join('\n')){const v=[0,1].map(k=>$('cmi'+k)?$('cmi'+k).value:null),f=CMF,a=document.activeElement.id;cmdrSheet(i,true);v.forEach((x,k)=>{if(x!=null&&$('cmi'+k))$('cmi'+k).value=x;});[0,1].forEach(cmDraw);if(/^cmi/.test(a)&&$(a))$(a).focus();CMF=f;}});}}
 let CMF=0;   /* the commander box a "Played before" tap fills: the last one tapped into */
 function cmdHist(n){if(!LI||!LI.cmdh||isDef(n))return [];const l=n.toLowerCase(),e=LI.cmdh.find(x=>x[0].toLowerCase()==l);return e?e.slice(1):[];}
-function cmPick(b){const c=b.dataset.c;let k=CMF;if(!$('cmi'+k))k=0;$('cmi'+k).value=c;
+function cmPick(b){const c=b.dataset.c;let k=CMF;if(!$('cmi'+k))k=0;cmSet(k,c);
  if(k==0&&$('cmi1'))CMF=1;}   /* with Partner on, the next tap fills the partner box */
 function cmForget(i,b){const c=b.dataset.c;if(!confirm(`Forget ${c} for ${S.players[i].name}?`))return;
  const v=[0,1].map(k=>$('cmi'+k)?$('cmi'+k).value:null),f=CMF;
- fetch('/act?chdel='+encodeURIComponent(S.players[i].name)+'&card='+encodeURIComponent(c)).then(()=>lists()).then(()=>{if(kind=='k'&&open==i){cmdrSheet(i,true);v.forEach((x,k)=>{if(x!=null&&$('cmi'+k))$('cmi'+k).value=x;});CMF=f;}});}
-function cmdrSave(i){const q=[0,1].filter(k=>$('cmi'+k)).map(k=>act('p='+i+'&ck='+k+'&cmdr='+encodeURIComponent($('cmi'+k).value.trim())));
- Promise.all(q).then(()=>back(i));}
+ fetch('/act?chdel='+encodeURIComponent(S.players[i].name)+'&card='+encodeURIComponent(c)).then(()=>lists()).then(()=>{if(kind=='k'&&open==i){cmdrSheet(i,true);v.forEach((x,k)=>{if(x!=null&&$('cmi'+k))$('cmi'+k).value=x;});[0,1].forEach(cmDraw);CMF=f;}});}
+/* Commanders come from Scryfall's list, so a typo can't be saved: typing searches it
+   (this phone asks Scryfall itself, so it needs internet) and a tap picks the card.
+   Fine to save: an empty box, a picked card, a "Played before" one, the one already set
+   (CMV holds the accepted text of each box). Without internet, or for a card that isn't
+   listed, "Use as typed" accepts it. Scryfall allows 2 searches a second (30 s pause
+   after a "too many" answer) and asks for answers to be kept. */
+let CMV=['',''],CMS=[null,null],CMT=[0,0],CMC={},CMP=Promise.resolve(),CMN=0,CMX=0;
+const cmKey=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+/* what the board stores: the front face's name, 39 bytes at most, cut after a whole word */
+function cmCut(n){n=n.split(' // ')[0];const b=t=>new TextEncoder().encode(t).length;
+ while(b(n)>39)n=n.includes(' ')?n.slice(0,n.lastIndexOf(' ')).replace(/[ ,&-]+$/,''):n.slice(0,-1);return n;}
+function cmOk(k){const e=$('cmi'+k),v=e?e.value.trim():'';return !v||v==CMV[k];}
+function cmAsk(q){if(CMC[q])return Promise.resolve(CMC[q]);
+ const off={st:'off',list:[]};
+ const go=()=>{if(CMC[q])return CMC[q];if(Date.now()<CMX)return off;CMN=Date.now()+600;
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);
+  const u='(is:commander or t:background) '+q.split(' ').map(w=>'name:"'+w+'"').join(' ');
+  return F0('https://api.scryfall.com/cards/search?unique=cards&order=edhrec&q='+encodeURIComponent(u),{signal:c.signal}).then(r=>{
+   if(r.status==404)return {data:[]};             /* Scryfall's answer for no matches */
+   if(r.status==429)CMX=Date.now()+30000;
+   if(!r.ok)throw 0;return r.json();}).then(j=>{
+   const l=(j.data||[]).map(x=>({n:String(x.name||''),t:String(x.type_line||'').split(' // ')[0]})).filter(x=>x.n);
+   /* names that start with the typing first, then the most played */
+   const a=l.filter(x=>cmKey(x.n).startsWith(q)),b=l.filter(x=>!cmKey(x.n).startsWith(q));
+   return CMC[q]={st:l.length?'list':'none',list:a.concat(b)};}).catch(()=>off).finally(()=>clearTimeout(t));};
+ return CMP=CMP.then(()=>new Promise(d=>setTimeout(d,Math.max(0,CMN-Date.now())))).then(go);}
+function cmFind(k){const q=cmKey($('cmi'+k).value);if(!q){CMS[k]={st:'none',list:[]};cmDraw(k);return Promise.resolve();}
+ CMS[k]={st:'wait',list:[]};cmDraw(k);
+ return cmAsk(q).then(r=>{const e=$('cmi'+k);if(kind!='k'||!e||cmOk(k)||cmKey(e.value)!=q)return;   /* typed on, or closed */
+  CMS[k]=r;cmDraw(k);});}
+function cmType(k){clearTimeout(CMT[k]);CMS[k]=null;$('cmmsg').textContent='';
+ if(!cmOk(k)&&cmKey($('cmi'+k).value).length>2){CMS[k]={st:'wait',list:[]};CMT[k]=setTimeout(()=>{if(kind=='k'&&$('cmi'+k)&&!cmOk(k))cmFind(k);},500);}
+ cmDraw(k);}
+function cmSet(k,n){clearTimeout(CMT[k]);n=cmCut(n);$('cmi'+k).value=n;CMV[k]=n;CMS[k]={st:'sel',list:[]};$('cmmsg').textContent='';cmDraw(k);}
+function cmTake(k,b){cmSet(k,b.dataset.c);if(k==0&&$('cmi1'))CMF=1;}
+function cmTyped(k,ask){const v=$('cmi'+k).value.trim();
+ if(ask&&!confirm(`Use "${v}" exactly as typed? It wasn't picked from Scryfall's list.`))return;cmSet(k,v);}
+function cmDraw(k){const e=$('cmr'+k),s=CMS[k];if(!e)return;const typed=(t,a)=>`<button onclick="cmTyped(${k},${a})">${t}</button>`;let h='';
+ if(s&&s.st=='wait')h='<p>Searching Scryfall…</p>';
+ else if(s&&s.st=='sel'&&$('cmi'+k).value)h='<p class="ok">✓ Selected</p>';
+ else if(s&&s.st=='off')h="<p>Can't reach Scryfall. This phone needs internet: mobile data on, or the house Wi-Fi.</p>"+`<button onclick="cmFind(${k})">Try again</button>`+typed('Use as typed',0);
+ else if(s&&s.st=='none')h='<p>No commander with that name on Scryfall. Check the spelling.</p>'+typed('Use as typed anyway',1);
+ else if(s&&s.st=='list'){const m=s.list.length-6;
+  h='<p>Pick the card:</p>'+s.list.slice(0,6).map(x=>`<button onclick="cmTake(${k},this)" data-c="${esc(x.n)}">${esc(x.n)}<small>${esc(x.t)}</small></button>`).join('')+
+   (m>0?`<p>${m} more: type more of the name.</p>`:'')+typed('Not listed? Use as typed',1);}
+ e.innerHTML=h;}
+/* a name typed out in full counts as picked (with Scryfall's spelling); anything else waits for a pick */
+function cmdrSave(i){const bad=[0,1].filter(k=>$('cmi'+k)&&!cmOk(k));
+ if(!bad.length){const q=[0,1].filter(k=>$('cmi'+k)).map(k=>act('p='+i+'&ck='+k+'&cmdr='+encodeURIComponent($('cmi'+k).value.trim())));
+  Promise.all(q).then(()=>back(i));return;}
+ Promise.all(bad.map(k=>{clearTimeout(CMT[k]);const q=cmKey($('cmi'+k).value);return cmFind(k).then(()=>{const s=CMS[k];
+  if(kind!='k'||open!=i||!$('cmi'+k)||cmKey($('cmi'+k).value)!=q||!s)return;
+  const x=s.list.find(x=>[x.n,x.n.split(' // ')[0],cmCut(x.n)].some(n=>cmKey(n)==q));if(x)cmSet(k,x.n);});})).then(()=>{
+  if(kind!='k'||open!=i)return;
+  if([0,1].every(cmOk))cmdrSave(i);else $('cmmsg').textContent='Not saved yet: pick the card from the list first.';});}
 function colorSheet(i){open=i;kind='c';const p=S.players[i];
  let h=`<div class="row" style="justify-content:space-between"><b style="font-size:18px">Colour for ${esc(p.name)}</b><button onclick="back(${i})">Back</button></div>
  <div class="row"><button class="${p.ci<0&&!p.lc?'sel':''}" onclick="act('p=${i}&color=-1').then(()=>back(${i}))">Seat default</button>

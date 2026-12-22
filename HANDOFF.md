@@ -531,6 +531,29 @@ tag is the same number with a v (`v0.1.04`).
   - Tested: `test_page.py` (box covers the number and clears the name for
     2-10 players in landscape; taps just inside and outside it).
 
+- 0.1.18: not built yet (current `main`). Page only, for boards and the app;
+  saved data kept.
+  - **Commanders are picked from Scryfall** (the user's ask: "select the
+    commander name from scryfall before saving"). On the Commander screen,
+    typing 3+ letters lists cards that can be a commander, plus Backgrounds
+    (`(is:commander or t:background) name:"word"...`, names starting with
+    the typing first, then most played). Save refuses text that wasn't
+    picked; a name typed in full counts, with Scryfall's spelling. "Played
+    before" and the name already set count as picked.
+  - The phone asks api.scryfall.com itself; the board isn't involved. A phone
+    with no internet (hotspot without mobile data) gets "Can't reach
+    Scryfall", Try again and "Use as typed". "Not listed? Use as typed"
+    asks first (house-rule or custom cards).
+  - Scryfall's limits: one search at a time, 0.6 s apart, answers kept while
+    the page is open, 30 s pause after a 429.
+  - Two-faced cards save the front name. Names over 39 bytes are cut after a
+    whole word (the save format has no room for more).
+  - Code: `cmType`, `cmAsk`, `cmFind`, `cmSet`, `cmDraw`, `cmdrSave` in page.h.
+  - Tested with a stand-in for Scryfall (the workspace can't reach it):
+    `test_page.py`. **Not tried against the real Scryfall yet.**
+  - Tests: boxes measured mid-redraw now wait (`bbox`), which caused the
+    failed run on 578a96a.
+
 ## 7" table display (table7/)
 
 **0.1.0: written, never compiled or run on the board** (2026-12-22). Read
@@ -555,11 +578,6 @@ table7/README.md. Its version (`TABLE7_VERSION`) counts separately.
 - Ideas: updates over Wi-Fi, a QR code to join.
 
 ## Next steps
-
-Test glitch, not fixed: the Tests run for 578a96a (a notes-only commit)
-failed in `test_page.py` at `midw()`: `bounding_box()` came back empty,
-probably mid-redraw. The commit before it, with the same code, passed.
-Likely fix: wait for the box there, as `bbox()` already does.
 
 0001. Offer the permanent signing key for the app (android/README.md). The
    user put it off on 2026-12-21. Until then every app update means

@@ -39,7 +39,7 @@ def main():
             pg = b.new_page(viewport={"width": 390, "height": 844})
             pg.on("pageerror", lambda e: errors.append("page error: %s" % e))
             # (net::ERR_FAILED / 404: the test blocking or faking GitHub on purpose)
-            pg.on("console", lambda m: m.type == "error" and "net::ERR_FAILED" not in m.text and "status of 404" not in m.text
+            pg.on("console", lambda m: m.type == "error" and "net::ERR_FAILED" not in m.text and "status of 404" not in m.text and "status of 429" not in m.text   # faked on purpose
                   and errors.append("console: %s" % m.text))
             answer = ["1"]                    # what the next prompt() gets
             ok = [True]                       # what the next confirm() gets
@@ -243,7 +243,7 @@ def main():
             assert '"life":39' in get("/state")
             assert not pg.locator("#sheet").is_visible()
             # the box behind the number stays nearly as wide with 1 digit
-            def midw(): return round(pg.locator("#tbl .t").nth(0).locator(".l").bounding_box()["width"], 1)
+            def midw(): return round(bbox(pg.locator("#tbl .t").nth(0).locator(".l"))["width"], 1)
             w40 = midw()
             get("/act?p=0&d=-20"); get("/act?p=0&d=-14"); pg.wait_for_timeout(1200)
             assert '"life":5' in get("/state"), get("/state")
@@ -304,6 +304,34 @@ def main():
             shot("3a-card-lookup")
             tab("table")
 
+            # Scryfall's commander search, faked (no internet in tests): the same shape of answer
+            cards = [("Atraxa, Praetors' Voice", "Legendary Creature"), ("Atraxa, Grand Unifier", "Legendary Creature"),
+                     ("Krenko, Mob Boss", "Legendary Creature"), ("Tin Street Krenko", "Legendary Creature"),
+                     ("Bj\u00f6rna, Nightfall Alchemist", "Legendary Creature"),
+                     ("Esika, God of the Tree // The Prismatic Bridge", "Legendary Creature // Legendary Enchantment"),
+                     ("Aaaa Bbbbbbbbbb Cccccccccc Dddddddddd, Eeeeeeeeee", "Legendary Creature")] + \
+                    [("Test Number %d" % k, "Legendary Creature") for k in range(9)]
+            scry = {"mode": "ok", "asked": []}
+
+            def fake_scryfall(r):
+                import re
+                import unicodedata
+                qs = urllib.parse.parse_qs(urllib.parse.urlparse(r.request.url).query)["q"][0]
+                scry["asked"].append(qs)
+                if scry["mode"] == "off":
+                    return r.abort()
+                head = {"Access-Control-Allow-Origin": "*"}
+                if scry["mode"] == "busy":
+                    return r.fulfill(status=429, body="{}", headers=head)
+                assert "is:commander" in qs and "t:background" in qs, qs
+                fold = lambda t: unicodedata.normalize("NFD", t).encode("ascii", "ignore").decode().lower()
+                hit = [c for c in cards if all(w in fold(c[0]) for w in re.findall(r'name:"([^"]*)"', qs))]
+                if not hit:
+                    return r.fulfill(status=404, body='{"object":"error","status":404}', headers=head)
+                r.fulfill(status=200, content_type="application/json", headers=head,
+                          body=json.dumps({"object": "list", "data": [{"name": n, "type_line": t} for n, t in hit]}))
+            pg.context.route("https://api.scryfall.com/**", fake_scryfall)
+
             # Commander name: set on the sheet, shown on the tile, tap = Scryfall (life unchanged)
             pg.locator("#tbl .t").nth(1).click()
             pg.wait_for_selector("#sh:has-text('Commander: not set')")
@@ -333,11 +361,89 @@ def main():
             assert json.loads(get("/state"))["players"][1]["life"] == life1 - 1
             get("/act?p=1&d=1")
 
+            # Picking from Scryfall: nothing typed is saved until a card is picked
+            def cmdr():
+                return json.loads(get("/state"))["players"][1]["cm"][0]
+
+            def matches():
+                pg.wait_for_function("!document.querySelector('#cmr0').textContent.includes('Searching')")
+                return pg.locator("#cmr0 button[data-c]").evaluate_all("b=>b.map(x=>x.dataset.c)")
+            pg.locator("#tbl .t").nth(1).click()
+            pg.click("#sh button:has-text('Change')")
+            pg.wait_for_selector("#cmi0")
+            n0 = len(scry["asked"])
+            pg.fill("#cmi0", "")
+            pg.type("#cmi0", "krenko", delay=40)
+            pg.wait_for_selector("#cmr0 button[data-c]")
+            assert matches() == ["Krenko, Mob Boss", "Tin Street Krenko"]
+            assert len(scry["asked"]) == n0 + 1          # one search for the word, not one per letter
+            shot("3d2-pick-commander")
+            pg.click("#sh button.go:has-text('Save')")
+            pg.wait_for_selector("#cmmsg:has-text('pick the card')")
+            assert cmdr() == "Atraxa, Praetors' Voice"
+            pg.click("#cmr0 button[data-c^='Tin Street']")
+            assert pg.input_value("#cmi0") == "Tin Street Krenko" and "Selected" in pg.inner_text("#cmr0")
+            pg.type("#cmi0", "x")                        # changed after picking: has to be picked again
+            pg.click("#sh button.go:has-text('Save')")
+            pg.wait_for_selector("#cmr0:has-text('No commander with that name')")
+            assert cmdr() == "Atraxa, Praetors' Voice"
+            ok[0] = False                                # "as typed" asks first
+            pg.click("#cmr0 button:has-text('Use as typed')")
+            assert "Selected" not in pg.inner_text("#cmr0")
+            ok[0] = True
+            pg.fill("#cmi0", "test number")              # many matches: six and a count
+            pg.wait_for_selector("#cmr0:has-text('3 more')")
+            assert len(matches()) == 6
+            pg.fill("#cmi0", "esika")                    # two-faced card: the front's name
+            pg.wait_for_selector("#cmr0 button[data-c]")
+            pg.click("#cmr0 button[data-c]")
+            assert pg.input_value("#cmi0") == "Esika, God of the Tree"
+            pg.fill("#cmi0", "bbbbbbbbbb")               # too long for the board: cut after a whole word
+            pg.wait_for_selector("#cmr0 button[data-c]")
+            pg.click("#cmr0 button[data-c]")
+            assert pg.input_value("#cmi0") == "Aaaa Bbbbbbbbbb Cccccccccc Dddddddddd"
+            pg.fill("#cmi0", "bjorna nightfall alchemist")   # typed in full: saved with Scryfall's spelling
+            pg.press("#cmi0", "Enter")
+            pg.wait_for_selector("#sh:has-text('Commander: Bj\u00f6rna, Nightfall Alchemist')")
+            assert cmdr() == "Bj\u00f6rna, Nightfall Alchemist"
+            scry["mode"] = "off"                         # no internet: says so, "as typed" still works
+            pg.click("#sh button:has-text('Change')")
+            pg.fill("#cmi0", "Homemade Hero")
+            pg.wait_for_selector("#cmr0:has-text(\"Can't reach Scryfall\")")
+            shot("3d3-no-internet")
+            pg.click("#cmr0 button:has-text('Use as typed')")
+            pg.click("#sh button.go:has-text('Save')")
+            pg.wait_for_selector("#sh:has-text('Commander: Homemade Hero')")
+            pg.click("#sh button:has-text('Change')")    # internet back: Try again finds it
+            pg.fill("#cmi0", "mob boss")
+            pg.wait_for_selector("#cmr0 button:has-text('Try again')")
+            scry["mode"] = "ok"
+            pg.click("#cmr0 button:has-text('Try again')")
+            pg.wait_for_selector("#cmr0 button[data-c^='Krenko']")
+            pg.click("#sh button:has-text('Back')")
+            scry["mode"] = "busy"                        # "too many requests": leave Scryfall alone for a while
+            pg.click("#sh button:has-text('Change')")
+            pg.fill("#cmi0", "somebody")
+            pg.wait_for_selector("#cmr0:has-text(\"Can't reach Scryfall\")")
+            n0 = len(scry["asked"])
+            pg.fill("#cmi0", "somebody else")
+            pg.wait_for_timeout(1500)
+            assert len(scry["asked"]) == n0
+            scry["mode"] = "ok"
+            pg.evaluate("CMX=0")
+            pg.click("#sh button:has-text('Back')")
+            pg.click("#sh button:has-text('Close')")
+            get("/act?chdel=Ann&card=Homemade+Hero")
+            get("/act?chdel=Ann&card=" + urllib.parse.quote("Bj\u00f6rna, Nightfall Alchemist"))
+            get("/act?p=1&ck=0&cmdr=" + urllib.parse.quote("Atraxa, Praetors' Voice"))
+
             # Commander history: "Played before" on the Commander screen, for a named player
             q = urllib.parse.quote
             for c in ["Krenko, Mob Boss", "Tymna the Weaver", "Thrasios, Triton Hero"]:
                 get("/act?p=1&ck=0&cmdr=" + q(c))
             pg.wait_for_timeout(1200)
+            pg.evaluate("lists()")                       # the test changed the list behind the page's back
+            pg.wait_for_timeout(300)
             pg.locator("#tbl .t").nth(1).click()
             pg.click("#sh button:has-text('Change')")
             pg.wait_for_selector("#sh .chp")
@@ -464,7 +570,7 @@ def main():
             # 4 seats turned round: seat 1 (mine) bottom right, seat 3 top left, still clockwise
             assert box(0)["y"] > box(2)["y"] and box(0)["x"] > box(2)["x"] and box(1)["y"] > box(3)["y"], (box(0), box(2))
             assert "Your side" in pg.inner_text("#rotb")
-            st = pg.locator("#strip").bounding_box()
+            st = bbox(pg.locator("#strip"))
             assert box(2)["y"] < st["y"] < box(0)["y"]
             shot("4b-rotated")
             side(0, "left")                             # taps still land on the right seat
@@ -597,8 +703,8 @@ def main():
             assert json.loads(get("/state"))["pce"] == 1
             tab("table")
             pg.wait_for_selector("#p-plane #pc .plane")
-            pb = pg.locator("#p-plane").bounding_box()
-            assert pb["y"] > pg.locator("#p-turn").bounding_box()["y"]      # under the Turn section
+            pb = bbox(pg.locator("#p-plane"))
+            assert pb["y"] > bbox(pg.locator("#p-turn"))["y"]      # under the Turn section
             pg.click("#pc button:has-text('Counters')")
             pg.wait_for_timeout(300)
             shot("6a-table-planechase")
@@ -640,7 +746,7 @@ def main():
             def boxes():     # all five at once (the table redraws every second)
                 pg.wait_for_timeout(400)
                 return pg.evaluate("[...document.querySelectorAll('#tbl .t')].map(e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})")
-            tb = pg.locator("#tbl").bounding_box()
+            tb = bbox(pg.locator("#tbl"))
             assert abs(boxes()[2]["x"] + boxes()[2]["width"] - (tb["x"] + tb["width"])) < 2    # seat 3: right end
             tab("setup")
             assert "Table ends" in pg.inner_text("#p-setup")
@@ -651,13 +757,13 @@ def main():
             pg.click("#sheet button:text-is('Left end')")
             pg.wait_for_selector("#sheet button.sel:text-is('Left end')")
             assert json.loads(get("/state"))["odd"] == 1
-            m = [pg.locator("#sheet .smap button").nth(k).bounding_box() for k in range(5)]
+            m = [bbox(pg.locator("#sheet .smap button").nth(k)) for k in range(5)]
             assert m[4]["x"] < m[0]["x"] and m[4]["height"] > m[0]["height"] * 1.5     # seat 5 tall, on the left
             pg.click("#sheet button:text-is('Done')")
             pg.wait_for_timeout(400)
             bx = boxes()
             assert abs(bx[4]["x"] - tb["x"]) < 2 and bx[4]["height"] > bx[0]["height"] * 1.5, bx
-            sb = pg.locator("#strip").bounding_box()
+            sb = bbox(pg.locator("#strip"))
             assert abs(sb["x"] - (bx[4]["x"] + bx[4]["width"])) < 2 and abs(sb["x"] + sb["width"] - (tb["x"] + tb["width"])) < 2, (sb, bx[4])
             shot("1c-table-odd-left")
             tab("setup")
@@ -668,7 +774,7 @@ def main():
             tab("table")
             bx = boxes()
             assert all(abs(x["y"] - bx[0]["y"]) < 2 for x in bx[:3]) and all(x["y"] > bx[0]["y"] + 10 for x in bx[3:]), bx
-            sb = pg.locator("#strip").bounding_box()
+            sb = bbox(pg.locator("#strip"))
             assert abs(sb["width"] - tb["width"]) < 2
             shot("1d-table-odd-top")
             # Even count, both ends: 6 = 1 left, 2 top, 1 right, 2 bottom; the turn strip between the ends
@@ -684,7 +790,7 @@ def main():
             bx = boxes()
             assert abs(bx[2]["x"] + bx[2]["width"] - (tb["x"] + tb["width"])) < 2 and bx[2]["height"] > bx[0]["height"] * 1.5, bx   # seat 3: right end
             assert abs(bx[5]["x"] - tb["x"]) < 2 and bx[5]["height"] > bx[0]["height"] * 1.5, bx    # seat 6: left end
-            sb = pg.locator("#strip").bounding_box()
+            sb = bbox(pg.locator("#strip"))
             assert abs(sb["x"] - (bx[5]["x"] + bx[5]["width"])) < 2 and abs(sb["x"] + sb["width"] - bx[2]["x"]) < 2, (sb, bx)
             shot("1e-table-even-both-ends")
             # One end with 6: the long sides are uneven, so it asks where the extra seat goes
@@ -1058,7 +1164,7 @@ def main():
             assert "Table ends" in pg.inner_text("#sheet")        # for 6 players
             pg.click("#sheet button:text-is('Both ends')")         # the preview follows
             pg.wait_for_selector("#sheet button.sel:text-is('Both ends')")
-            m = [pg.locator("#sheet .smap button").nth(k).bounding_box() for k in range(6)]
+            m = [bbox(pg.locator("#sheet .smap button").nth(k)) for k in range(6)]
             assert m[5]["height"] > m[0]["height"] * 1.5 and m[2]["height"] > m[0]["height"] * 1.5, m
             assert pg.inner_text("#sheet .smap button.sel").endswith("New player")      # still seat 3
             pg.fill("#api", "Flo")

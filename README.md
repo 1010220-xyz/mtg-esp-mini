@@ -55,6 +55,13 @@ to begin with) and tap **Add player**. Everyone from that seat on moves one
 seat along with their life, damage and counters, and the turn order takes
 the new player in. Up to 10 players.
 
+### Commanders
+
+Tap a seat, then **Commander → Set**. Type a few letters and pick the card
+from the list, which comes from [Scryfall](https://scryfall.com). The phone
+needs internet for this: mobile data while on the board's hotspot, or the
+house Wi-Fi. Without it you can still save the name as typed.
+
 ### Table ends
 
 Setup → Game options (and the seating screen) → **Table ends**: No ends,
