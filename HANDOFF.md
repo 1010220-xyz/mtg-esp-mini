@@ -557,7 +557,7 @@ tag is the same number with a v (`v0.1.04`).
   - Tests: boxes measured mid-redraw now wait (`bbox`), which caused the
     failed run on 578a96a.
 
-- 0.1.19: not built yet. Page only, for boards and the app; saved data kept.
+- 0.1.19: pushed to `main` 2026-12-22, not built or released yet. Page only, for boards and the app; saved data kept.
   - **Card lookup shows matches** (Tools; the user's ask: like the commander
     box, "top 4-6 options and finally just the option to search the term").
     3+ letters list up to six cards of any kind: the exact name first, then
@@ -595,6 +595,11 @@ table7/README.md. Its version (`TABLE7_VERSION`) counts separately.
 
 ## Next steps
 
+00000. Build or release 0.1.19, then on a phone with internet, against the
+   real Scryfall: Tools > Card lookup: type "sol": matches appear, a tap
+   opens the right card, the last option searches the text. Same in the
+   Android app (opens the phone's browser). Also the 0.1.18 commander box:
+   type, pick, Save.
 0001. Offer the permanent signing key for the app (android/README.md). The
    user put it off on 2026-12-21. Until then every app update means
    uninstalling it, which erases its saves.
@@ -675,7 +680,8 @@ API code, with address/undefined-behaviour checks):
   P10 empty on the seating screen, 10 seats drawn); commander name (set, shown on the tile, tap opens Scryfall without
   changing life or opening the sheet, the strip beside it still takes
   -1); card lookup (empty does nothing, Enter opens the Scryfall
-  search in a new tab, Scryfall faked); Rad/Speed rows, adding a custom counter, Undercity from the
+  search in a new tab, matches while typing, the plain search last, no match,
+  no internet, Scryfall faked); Rad/Speed rows, adding a custom counter, Undercity from the
   Game tab, the sheet and the Me tab's room choice; seating screen (add, seat, move, swap, clear); Me tab move;
   seat order 1 top left then clockwise for 1 to 10 players; every odd-seat
   choice for 3/5/7/9 (no overlaps, fills the table, clockwise), Left end
