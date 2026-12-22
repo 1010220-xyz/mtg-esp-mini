@@ -608,8 +608,8 @@ tag is the same number with a v (`v0.1.04`).
     search). Cards a search already found aren't asked for again. Pictures
     load only from Scryfall's own addresses. Commander names saved cut short
     or typed by hand: exact card first, else one that starts that way.
-  - Planes: upright pictures are turned a quarter. **Which way up the real
-    pictures come is a guess until seen on a phone.**
+  - Planes: upright pictures are turned a quarter. **Right way up with
+    Scryfall's real pictures** (the user, 2026-12-22).
   - Code: `cvA`, `cvTap`, `cvCard`, `cvFind`, `cvOpen`, `cvPic` in page.h,
     window `#cdv` (`#cv` is the life chart). Android's back button closes it.
   - Not done (the user chose only option 1): going back to full screen by
@@ -685,17 +685,18 @@ A. 0.1.22 test app: **joining a board's game works** (the user, 2026-12-22;
    not said whether on home Wi-Fi or the board's hotspot). Still to check,
    Join a game with:
    1. a board on home Wi-Fi: listed, and how long the search takes;
-   2. a board's hotspot with mobile data on: the game and card lookup work;
+   2. a board's hotspot with mobile data on: the game and card lookup work
+      (waiting: the user wasn't near the board on 2026-12-22);
    3. another phone hosting on Wi-Fi: from the list, and Scan the host's code;
    4. another phone hosting on its hotspot: scan the Wi-Fi code, tap Connect.
    Then: Leave and join again (still "This is me"); unplug the board (a
    yellow line shows; the game comes back by itself); the camera picture is
    upright and not stretched, also with the phone on its side.
-B. 0.1.21 (released; not confirmed on a board or phone yet), with internet:
+B. 0.1.21 (released), with internet. Plane pictures are the right way up (the
+   user, 2026-12-22). Still to check:
    tap a card in Tools > Card lookup, a commander's name, and Planechase >
-   Show full card. Each opens over the game and full screen stays on. Check a
-   plane's picture is the right way up (the turn is a guess). Planechase >
-   Real die: tap each result, the cost goes up by 1.
+   Show full card. Each opens over the game and full screen stays on.
+   Planechase > Real die: tap each result, the cost goes up by 1.
 C. Offered, not decided: printed Wi-Fi code stickers for boards; going back to
    full screen by itself after a question popup; a file picker in the app.
 Confirmed on 0.1.20 (board, Android, iPhone): Full screen on Android, the
