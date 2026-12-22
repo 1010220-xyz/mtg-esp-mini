@@ -16,7 +16,12 @@ notification; the game is saved. The first time you host, the app asks to be
 left out of battery saving; if you skipped that and hosting cuts out, set its
 battery use to Unrestricted in Android's settings.
 
-## Build and install
+## Install
+
+On the phone, open the [latest release](https://github.com/1010220-xyz/mtg-esp-mini/releases/latest),
+download the `.apk`, open it and allow the install. Every release has one.
+
+## Test builds and the signing key
 
 GitHub > Actions > **Build Android app** > Run workflow, then download the
 artifact on the run page, unzip it, open the `.apk` on the phone and allow

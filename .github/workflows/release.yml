@@ -5,10 +5,12 @@
 #   - pushing a tag like v0.2.0 (it must match version.h). Note: Pages
 #     may refuse to publish from a tag (its environment usually allows
 #     only main); Run workflow on main avoids that.
-# 1. builds the firmware (build-firmware.yml)
-# 2. makes a GitHub Release with the .bin files
+# 1. builds the firmware (build-firmware.yml) and the Android app
+#    (build-android.yml)
+# 2. makes a GitHub Release with the .bin files and the .apk (boards only
+#    look for the file ending in -update.bin)
 # 3. publishes the GitHub Pages site: latest.json (where boards and
-#    phones look for updates), the .bin files and the web installer.
+#    phones look for updates), the .bin files, the .apk and the web installer.
 # One-time setup: Settings > Pages > Source: "GitHub Actions".
 
 name: Release
@@ -48,8 +50,13 @@ jobs:
     needs: check
     uses: ./.github/workflows/build-firmware.yml
 
+  app:
+    needs: check
+    uses: ./.github/workflows/build-android.yml
+    secrets: inherit        # the signing key, if there is one
+
   release:
-    needs: [check, build]
+    needs: [check, build, app]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -64,8 +71,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.check.outputs.tag }}
         run: |
-          gh release create "$TAG" dist/*.bin --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "MTG-ESP Mini $TAG" --generate-notes
+          gh release create "$TAG" dist/*.bin dist/*.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "MTG-ESP Mini $TAG" --generate-notes \
+            --notes "**Android phone as the host:** download the .apk below and open it. **Boards:** Setup → Check for updates."
 
   pages:
     needs: [check, release]

@@ -479,6 +479,12 @@ tag is the same number with a v (`v0.1.04`).
     (also from the join codes); on the Table, two presses within 2 s
     leave the app (hosting keeps running). `appBack()` in page.h,
     `onBackPressed` in MainActivity.java.
+  - **Releases include the Android app** (the user's ask): release.yml
+    also runs build-android.yml and attaches `mtg-esp-mini-v<ver>.apk`; it's
+    on the Pages site too, and Setup → Host phone links to the latest
+    release. Boards aren't affected: they take only `-update.bin`. If the
+    app build fails there's no release (and no tag): fix and run again.
+    No permanent signing key yet: updating the app means uninstalling it.
   - Commander name screen: it redrew itself just after opening, which
     could drop the keyboard and lose a quick Enter (and failed GitHub's
     page test now and then). Now it redraws only when the list changed.

@@ -484,7 +484,8 @@ function memHTML(){const kb=b=>Math.round(b/1024)+' KB';
 function dispHTML(){if(!DS)return '<div class="sec"><h3>Device</h3><p class="hint">Loading…</p></div>';
  const ln=(k,v)=>`<div class="row"><span class="lbl">${k}</span><span>${v}</span></div>`;
  if(window.APP)return `<div class="sec"><h3>Host phone</h3>${DS.hotspot?ln('Hotspot',esc(DS.hotspot)):''}${ln('Address',DS.url?esc(DS.url):'no network')}${ln('Version',esc(DS.ver))}
- <div class="row"><button onclick="location.href='/join'">Show join codes</button></div></div>`;
+ <div class="row"><button onclick="location.href='/join'">Show join codes</button></div>
+ <p class="hint" style="text-align:left;margin:6px 0 0"><a href="${esc(DS.releases)}" target="_blank" style="color:#80cbc4">Get the latest app version</a> (needs internet)</p></div>`;
  const hs=esc(DS.hotspot)+(DS.apoff?(DS.apon===false?' · off while on home Wi-Fi':' · on (goes off on home Wi-Fi)'):'');
  const tc=DS.temp==null?'':ln('Chip temperature',DS.temp+' °C'+(DS.temp>=80?' · hot: give it some air':''));
  return `<div class="sec"><h3>Device</h3>${ln('Hotspot',hs)}

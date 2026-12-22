@@ -3,7 +3,7 @@
   index.html      web installer for new boards (ESP Web Tools)
   manifest.json   what the installer writes (-full.bin at 0x0)
   latest.json     what boards and phones read to find updates
-  the .bin files
+  the .bin files, and the Android app if it was built
 Usage: python3 tools/make_site.py <version> <dist dir> <owner/repo> <out dir>"""
 import json
 import os
@@ -17,7 +17,12 @@ full = "mtg-esp-mini-v%s-full.bin" % ver
 os.makedirs(out, exist_ok=True)
 for f in (update, full):
     shutil.copy(os.path.join(dist, f), os.path.join(out, f))
-json.dump({"version": ver, "update": update, "full": full,
+apk = "mtg-esp-mini-v%s.apk" % ver
+if os.path.exists(os.path.join(dist, apk)):
+    shutil.copy(os.path.join(dist, apk), os.path.join(out, apk))
+else:
+    apk = ""
+json.dump({"version": ver, "update": update, "full": full, "apk": apk,
            "release": "https://github.com/%s/releases/tag/v%s" % (repo, ver)},
           open(os.path.join(out, "latest.json"), "w"), indent=1)
 json.dump({"name": "MTG-ESP Mini", "version": ver, "new_install_prompt_erase": True,

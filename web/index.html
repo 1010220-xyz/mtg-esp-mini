@@ -32,11 +32,18 @@ This erases anything saved on the board.</p>
 <b>mini1234</b>). The table opens by itself, or go to <b>http://192.168.4.1</b>.
 </div>
 
+<div class="box" id="app" style="display:none">
+<b>No board?</b> An Android phone can host the game instead (Android 8 or newer).
+Everyone else still joins in their browser.<br>
+<a id="apk" href="#">Download the Android app</a>, open the file, and allow the install if asked.
+</div>
+
 <div class="box">
 <b>Already have one?</b> Update it from the phone page: Setup → Firmware updates →
 Check for updates. No cable needed.
 </div>
 
 <p class="v"><a href="https://github.com/__REPO__">Source and instructions</a> · GPL-3.0</p>
-<script>fetch('latest.json').then(r=>r.json()).then(j=>{document.getElementById('ver').textContent=j.version;});</script>
+<script>fetch('latest.json').then(r=>r.json()).then(j=>{document.getElementById('ver').textContent=j.version;
+if(j.apk){document.getElementById('apk').href=j.apk;document.getElementById('app').style.display='block';}});</script>
 </body></html>
