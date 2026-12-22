@@ -6,3 +6,4 @@ test/table-host
 android/.gradle/
 android/app/.cxx/
 __pycache__/
+test/zxing-core-*.jar

@@ -626,13 +626,25 @@ tag is the same number with a v (`v0.1.04`).
     me" is remembered per game.
   - The page sees `MTGESPJoin` in the browser name: Leave at the top, no Full
     screen link. Older hosts' pages don't have Leave: use back on the table.
+  - **Scan the host's code** (the user's ask): `ScanView.java` (Android's older
+    camera interface), `JoinCode.java` (ZXing core 3.5.3, from Maven when the
+    app is built; the app only, nothing in the board's firmware). An address
+    code opens the game. A Wi-Fi code joins the host's hotspot for this app
+    only (WifiNetworkSpecifier, Android 10+), then joins the game found on it;
+    Leave lets go of that Wi-Fi. If that hotspot drops, Android may not rejoin
+    it by itself: leave and scan again. Boards show no codes; a printed Wi-Fi
+    code (`WIFI:T:WPA;S:MTG-Mini-XXXX;P:mini1234;;`) would work.
+  - `test_app.py` downloads ZXing's jar from Maven Central; that's blocked in
+    the cloud workspace: build it from github.com/zxing/zxing (tag
+    zxing-3.5.3, core/) and set `ZXING_JAR`.
   - In a joined board's Setup, sending an update file from the phone doesn't
     work (the app has no file picker); the board downloading it itself does.
   - Card lookup: clear button in the search box. "Turn picture" is now
     "Rotate card".
   - Tested on a PC: finding, the relay, host lost and back (`join` in
     `test_app.py`, with `test/JoinHost.java`). **The Android screens and
-    network picking (MainActivity.java) have never been compiled or run.**
+    network picking (MainActivity.java), the camera (ScanView.java) and joining
+    a hotspot from its code have never been compiled or run.**
   - One seat-tap check in `test_page.py` (7 players) failed once and passed on
     the rerun: it waits only 250 ms per tap.
 
@@ -672,7 +684,8 @@ table7/README.md. Its version (`TABLE7_VERSION`) counts separately.
    game with (a) a board on home Wi-Fi, (b) a board's hotspot with mobile data
    on: game works and card lookup too, (c) another phone hosting on Wi-Fi and
    (d) on its hotspot. Leave, join again: still "This is me". Unplug the
-   board: a yellow line shows, and the game comes back by itself.
+   board: a yellow line shows, and the game comes back by itself. Scan the
+   host's code: on Wi-Fi, and the Wi-Fi code of a hosting phone's hotspot.
 000001. Install 0.1.21, then on phones with internet: tap a card in
    Tools > Card lookup, a commander's name, and Planechase > Show full card.
    Each opens over the game and full screen stays on. Check a plane's

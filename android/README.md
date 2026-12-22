@@ -13,7 +13,11 @@ their browser. Android 8 or newer.
 
 - **Join a game**: this phone plays in a game that a board or another phone
   already hosts. It lists the games on this network; tap one. If yours isn't
-  listed, use **Type the address**. This phone must be on the same Wi-Fi as
+  listed, use **Scan the host's code** (on the hosting phone, tap **Join** at
+  the top to show it) or **Type the address**. If the host shows two codes,
+  scan the Wi-Fi one: the app joins that hotspot (Android asks first) and
+  opens the game. On Android 8 and 9 it shows the Wi-Fi name and password to
+  join by hand. This phone must be on the same Wi-Fi as
   the game, or on the host's own hotspot. **Leave** at the top (or back, on
   the table) goes to the start screen; the game keeps running.
 
@@ -61,4 +65,6 @@ Add two repository secrets: `ANDROID_KEYSTORE` (the base64 text) and
   page over the game's own Wi-Fi, so card lookup can still use mobile data
   on a hotspot without internet. No Android code in either, so
   `test/test_app.py` runs them on a PC.
+- `JoinCode.java` reads a join code from a camera picture with ZXing (Apache
+  2.0, added by `app/build.gradle`); `ScanView.java` is the camera.
 - `qrcodegen.c/.h`: QR codes, Project Nayuki, MIT License.

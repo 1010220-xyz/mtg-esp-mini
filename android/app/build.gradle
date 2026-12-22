@@ -37,3 +37,5 @@ android {
     }
     buildTypes { release { signingConfig key ? signingConfigs.own : signingConfigs.debug } }
 }
+
+dependencies { implementation "com.google.zxing:core:3.5.3" }      // reads join codes (Apache 2.0)

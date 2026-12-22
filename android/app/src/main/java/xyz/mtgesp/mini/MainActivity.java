@@ -2,6 +2,7 @@ package xyz.mtgesp.mini;
 
 import android.Manifest;
 import android.annotation.SuppressLint;
+import android.annotation.TargetApi;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -14,8 +15,10 @@ import android.net.LinkAddress;
 import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import android.net.RouteInfo;
 import android.net.Uri;
+import android.net.wifi.WifiNetworkSpecifier;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
@@ -56,10 +59,11 @@ import java.util.Set;
  * page; a line above it shows only when something needs attention.
  */
 public class MainActivity extends Activity {
-    private static final int BG = 0xFF0D0D12, ASK_WIFI = 1, ASK_HOTSPOT = 2;
+    private static final int BG = 0xFF0D0D12, ASK_WIFI = 1, ASK_HOTSPOT = 2, ASK_CAMERA = 3;
     private static final String BLANK = "about:blank";
 
-    private LinearLayout root, start, joinBox, games;
+    private LinearLayout root, start, joinBox, games, scanBox;
+    private ScanView scan;
     private ScrollView startView;
     private TextView status, startMsg, joinMsg;
     private WebView web;
@@ -67,6 +71,8 @@ public class MainActivity extends Activity {
     private Relay relay;                       /* a joined game */
     private volatile int search;               /* counts up: an older search stops */
     private boolean searching;
+    private ConnectivityManager.NetworkCallback hostWifi;      /* the host's hotspot, joined with its code */
+    private volatile Network hostNet;
     private long lastBack;
     private Toast toast;
 
@@ -106,6 +112,10 @@ public class MainActivity extends Activity {
         startView.setFillViewport(true);
         startView.addView(start);
         root.addView(startView, fill());
+        scanBox = column();
+        scanBox.setGravity(Gravity.CENTER_HORIZONTAL);
+        scanBox.setVisibility(View.GONE);
+        root.addView(scanBox, fill());
 
         makeWeb();
         setContentView(root);
@@ -117,10 +127,11 @@ public class MainActivity extends Activity {
         show();
         web.onResume();
         /* back from the Wi-Fi settings: look again */
-        if (relay == null && !HostService.running && joinBox.getVisibility() == View.VISIBLE && !searching && games.getChildCount() == 0) look();
+        if (relay == null && !HostService.running && joinBox.getVisibility() == View.VISIBLE && !searching && games.getChildCount() == 0 && hostWifi == null) look(false);
     }
 
     @Override protected void onStop() {
+        closeScan();
         web.onPause();
         HostService.listener = null;
         super.onStop();
@@ -129,6 +140,7 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() {
         search++;
         dropRelay();
+        dropHostWifi();
         web.destroy();
         super.onDestroy();
     }
@@ -141,6 +153,7 @@ public class MainActivity extends Activity {
     @Override public void onBackPressed() {
         if (HostService.running) web.evaluateJavascript(BACK, r -> { if (!"1".equals(r)) backTwice(); });
         else if (relay != null) web.evaluateJavascript(BACK, r -> { if (!"1".equals(r)) askLeave(); });
+        else if (scan != null) closeScan();
         else if (joinBox.getVisibility() == View.VISIBLE) closeJoin();
         else backTwice();
     }
@@ -162,7 +175,7 @@ public class MainActivity extends Activity {
     private void show() {
         if (isDestroyed()) return;
         boolean hosting = HostService.running;
-        if (hosting) dropRelay();
+        if (hosting) { dropRelay(); dropHostWifi(); }
         boolean on = hosting || relay != null;
         String s;
         if (hosting) {
@@ -172,7 +185,8 @@ public class MainActivity extends Activity {
         status.setText(s);
         status.setVisibility(on && !s.isEmpty() ? View.VISIBLE : View.GONE);
         web.setVisibility(on ? View.VISIBLE : View.GONE);
-        startView.setVisibility(on ? View.GONE : View.VISIBLE);
+        startView.setVisibility(on || scan != null ? View.GONE : View.VISIBLE);
+        scanBox.setVisibility(on || scan == null ? View.GONE : View.VISIBLE);
         startMsg.setText(HostService.message);
         String page = hosting ? local("/join") : relay != null ? game("/") : BLANK;
         if (page.equals(loaded)) return;
@@ -204,7 +218,8 @@ public class MainActivity extends Activity {
         joinBox.addView(joinMsg);
         games = column();
         joinBox.addView(games);
-        joinBox.addView(button("Look again", v -> look()), wide());
+        joinBox.addView(button("Scan the host's code", v -> askScan()), wide());
+        joinBox.addView(button("Look again", v -> look(false)), wide());
         joinBox.addView(button("Type the address", v -> askAddress()), wide());
         joinBox.addView(button("Open Wi-Fi settings", v -> {
             try { startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS)); }
@@ -216,16 +231,18 @@ public class MainActivity extends Activity {
     private void openJoin() {
         startMsg.setText("");
         joinBox.setVisibility(View.VISIBLE);
-        look();
+        look(false);
     }
 
     private void closeJoin() {
         search++;
         searching = false;
         joinBox.setVisibility(View.GONE);
+        if (relay == null) dropHostWifi();
     }
 
-    private void look() {
+    /** first: join the first game found (the host's code was scanned, so it's the right one). */
+    private void look(boolean first) {
         int id = ++search;
         games.removeAllViews();
         searching = true;
@@ -233,12 +250,14 @@ public class MainActivity extends Activity {
         String last = getSharedPreferences("app", MODE_PRIVATE).getString("lastGame", "");
         new Thread(() -> {
             Set<String> likely = new LinkedHashSet<>(), all = new LinkedHashSet<>();
-            List<String> mine = myAddresses(likely);       /* adds the routers: a host's own hotspot is one */
-            if (!last.isEmpty() && !mine.isEmpty()) all.add(last);
+            List<String> mine = myAddresses(likely, first);        /* adds the routers: a host's own hotspot is one */
+            if (!first && !last.isEmpty() && !mine.isEmpty()) all.add(last);
             all.addAll(likely);
             for (String ip : mine) all.addAll(GameFinder.around(ip));
             if (!mine.isEmpty()) GameFinder.scan(this::dial, all, () -> id != search, g -> runOnUiThread(() -> {
-                if (id == search) games.addView(button(g.label(), v -> join(g)), wide());
+                if (id != search) return;
+                if (first) join(g);
+                else games.addView(button(g.label(), v -> join(g)), wide());
             }));
             runOnUiThread(() -> {
                 if (id != search) return;
@@ -266,7 +285,11 @@ public class MainActivity extends Activity {
 
     private void tryAddress(String s) {
         String[] a = GameFinder.typed(s);
-        if (a == null) { joinMsg.setText("That doesn't look like an address."); return; }
+        if (a == null) joinMsg.setText("That doesn't look like an address.");
+        else tryAddress(a);
+    }
+
+    private void tryAddress(String[] a) {
         int id = ++search;                     /* ends a search that's still going */
         searching = true;
         joinMsg.setText("Trying " + a[0] + "…");
@@ -283,7 +306,7 @@ public class MainActivity extends Activity {
                 if (id != search) return;
                 searching = false;
                 if (found != null) join(found);
-                else joinMsg.setText("No game at " + a[0] + ". Check the address and this phone's Wi-Fi.");
+                else joinMsg.setText("No game at " + a[0] + ". Is this phone on the same Wi-Fi as the game? If the host shows two codes, scan the Wi-Fi one first.");
             });
         }, "address").start();
     }
@@ -317,9 +340,116 @@ public class MainActivity extends Activity {
     private void askLeave() {
         new AlertDialog.Builder(this)
                 .setMessage("Leave this game? It keeps running, and you can join it again.")
-                .setPositiveButton("Leave", (d, w) -> { dropRelay(); show(); })
+                .setPositiveButton("Leave", (d, w) -> { dropRelay(); dropHostWifi(); show(); })
                 .setNegativeButton("Stay", null)
                 .show();
+    }
+
+    /* ---------- the host's join codes ---------- */
+    private void askScan() {
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) openScan();
+        else requestPermissions(new String[] {Manifest.permission.CAMERA}, ASK_CAMERA);
+    }
+
+    private void openScan() {
+        if (scan != null) return;
+        search++;                              /* ends a search that's still going */
+        searching = false;
+        joinMsg.setText("");
+        TextView t = text("Point the camera at the code on the host's Join page.", 16);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(16), dp(12), dp(16), dp(12));
+        scanBox.addView(t);
+        scan = new ScanView(this, this::scanned, () -> {
+            closeScan();
+            joinMsg.setText("Couldn't open the camera. Close other apps that use it, or type the address.");
+        });
+        LinearLayout.LayoutParams p = fill();
+        p.gravity = Gravity.CENTER_HORIZONTAL;
+        scanBox.addView(scan, p);
+        scanBox.addView(button("Cancel", v -> closeScan()), wide());
+        show();
+    }
+
+    private void closeScan() {
+        if (scan == null) return;
+        scan.stop();
+        scan = null;
+        scanBox.removeAllViews();
+        show();
+    }
+
+    private void scanned(JoinCode c) {
+        closeScan();
+        if (c.address != null) tryAddress(c.address);
+        else if (Build.VERSION.SDK_INT >= 29) joinWifi(c);
+        else joinMsg.setText("Join this Wi-Fi in the phone's settings, then come back:\n" + c.ssid + (c.pass.isEmpty() ? "" : "\nPassword: " + c.pass));
+    }
+
+    /** Joins the host's hotspot for this app only; Android asks first. Then finds the game on it. */
+    @TargetApi(29)
+    private void joinWifi(JoinCode c) {
+        dropHostWifi();
+        int id = ++search;
+        searching = true;
+        games.removeAllViews();
+        joinMsg.setText("Joining " + c.ssid + "… Android asks first: tap Connect.");
+        ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        ConnectivityManager.NetworkCallback cb = new ConnectivityManager.NetworkCallback() {
+            private boolean looked;
+
+            @Override public void onLinkPropertiesChanged(Network n, LinkProperties lp) {
+                boolean ready = false;         /* it has its address */
+                for (LinkAddress a : lp.getLinkAddresses()) ready |= a.getAddress() instanceof Inet4Address;
+                if (!ready) return;
+                runOnUiThread(() -> {
+                    if (hostWifi != this) return;
+                    hostNet = n;
+                    if (looked || id != search) return;
+                    looked = true;
+                    look(true);
+                });
+            }
+
+            @Override public void onLost(Network n) {
+                runOnUiThread(() -> { if (hostWifi == this && n.equals(hostNet)) hostNet = null; });
+            }
+
+            @Override public void onUnavailable() {        /* declined, wrong password or out of range */
+                runOnUiThread(() -> {
+                    if (hostWifi != this) return;
+                    hostWifi = null;           /* Android has ended the request */
+                    hostNet = null;
+                    if (id != search) return;
+                    searching = false;
+                    joinMsg.setText("Couldn't join " + c.ssid + ". Try again, or join it in the Wi-Fi settings.");
+                });
+            }
+        };
+        try {
+            WifiNetworkSpecifier.Builder w = new WifiNetworkSpecifier.Builder().setSsid(c.ssid);
+            if (!c.pass.isEmpty()) w.setWpa2Passphrase(c.pass);
+            hostWifi = cb;
+            cm.requestNetwork(new NetworkRequest.Builder()
+                    .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .setNetworkSpecifier(w.build())
+                    .build(), cb);
+        } catch (RuntimeException e) {         /* a password Android won't take, Wi-Fi off, ... */
+            hostWifi = null;
+            searching = false;
+            joinMsg.setText("Couldn't join " + c.ssid + ". Join it in the Wi-Fi settings, then come back.");
+        }
+    }
+
+    /** Lets go of the host's hotspot: the phone goes back to its usual Wi-Fi. */
+    private void dropHostWifi() {
+        ConnectivityManager.NetworkCallback cb = hostWifi;
+        hostWifi = null;
+        hostNet = null;
+        if (cb == null) return;
+        try { ((ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).unregisterNetworkCallback(cb); }
+        catch (RuntimeException e) { /* already ended */ }
     }
 
     /** Over the network the game is on, even when Android prefers mobile data because that Wi-Fi has no internet. */
@@ -340,13 +470,23 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     private Network lan(InetAddress to) {
         ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
-        for (Network n : cm.getAllNetworks()) {
+        for (Network n : networks(cm)) {
             LinkProperties lp = lanDetails(cm, n);
             if (lp == null) continue;
             if (to == null) return n;
             for (RouteInfo r : lp.getRoutes()) if (!r.isDefaultRoute() && r.matches(to)) return n;
         }
         return null;
+    }
+
+    /** The host's hotspot first, if this app joined it. */
+    @SuppressWarnings("deprecation")
+    private Set<Network> networks(ConnectivityManager cm) {
+        Set<Network> l = new LinkedHashSet<>();
+        Network h = hostNet;
+        if (h != null) l.add(h);
+        Collections.addAll(l, cm.getAllNetworks());
+        return l;
     }
 
     private static LinkProperties lanDetails(ConnectivityManager cm, Network n) {
@@ -356,13 +496,15 @@ public class MainActivity extends Activity {
         return lan ? cm.getLinkProperties(n) : null;
     }
 
-    /** This phone's addresses on Wi-Fi, and on its own hotspot if that's on; the routers go into likely. */
+    /** This phone's addresses on Wi-Fi, and on its own hotspot if that's on; the routers go into likely.
+        hostOnly: only on the hotspot joined with the host's code. */
     @SuppressWarnings("deprecation")
-    private List<String> myAddresses(Set<String> likely) {
+    private List<String> myAddresses(Set<String> likely, boolean hostOnly) {
         Set<String> mine = new LinkedHashSet<>();
         try {
             ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
-            for (Network n : cm.getAllNetworks()) {
+            for (Network n : networks(cm)) {
+                if (hostOnly && !n.equals(hostNet)) continue;
                 LinkProperties lp = lanDetails(cm, n);
                 if (lp == null) continue;
                 for (LinkAddress a : lp.getLinkAddresses())
@@ -371,6 +513,7 @@ public class MainActivity extends Activity {
                     if (r.isDefaultRoute() && r.getGateway() instanceof Inet4Address && !r.getGateway().isAnyLocalAddress())
                         likely.add(r.getGateway().getHostAddress());
             }
+            if (hostOnly) return new ArrayList<>(mine);
             for (NetworkInterface f : Collections.list(NetworkInterface.getNetworkInterfaces())) {
                 if (!f.isUp() || f.isLoopback() || !f.getName().matches("(ap|swlan|wlan|softap|wifi|wl).*")) continue;
                 for (InetAddress a : Collections.list(f.getInetAddresses()))
@@ -398,6 +541,11 @@ public class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
         super.onRequestPermissionsResult(code, p, r);
         if (p.length == 0) return;             /* interrupted */
+        if (code == ASK_CAMERA) {
+            if (r[0] == PackageManager.PERMISSION_GRANTED) openScan();
+            else joinMsg.setText("Scanning needs the camera. You can allow it in the phone's settings for this app, or type the address.");
+            return;
+        }
         if (code == ASK_HOTSPOT && checkSelfPermission(hotspotPermission()) != PackageManager.PERMISSION_GRANTED) {
             startMsg.setText(Build.VERSION.SDK_INT >= 33
                     ? "Android needs the Nearby devices permission to start a hotspot. You can allow it in the phone's settings for this app."

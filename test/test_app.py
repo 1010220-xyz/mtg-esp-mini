@@ -2,7 +2,7 @@
 """Tests the phone app's server (android/app/src/main/cpp/app_core.cpp)
 on a PC: real network requests, saving, many phones at once, the join
 codes (read back from a screenshot), the page in app mode, and joining a
-game from the app (GameFinder.java, Relay.java).
+game from the app (GameFinder.java, Relay.java, JoinCode.java).
 Needs: pip install playwright opencv-python-headless, Chrome and Java (javac).
 Usage: python3 test/test_app.py [--shots DIR]"""
 import json
@@ -191,14 +191,29 @@ def page(d, shots):
     assert not errors, errors
 
 
+def zxing_jar():
+    """the code reader the app uses, the version in build.gradle (ZXING_JAR: a copy you already have)"""
+    import re
+    if os.environ.get("ZXING_JAR"):
+        return os.environ["ZXING_JAR"]
+    v = re.search(r"com\.google\.zxing:core:([\d.]+)", open(os.path.join(HERE, "../android/app/build.gradle")).read()).group(1)
+    f = os.path.join(HERE, "zxing-core-%s.jar" % v)
+    if not os.path.exists(f):
+        data = urllib.request.urlopen("https://repo1.maven.org/maven2/com/google/zxing/core/%s/core-%s.jar" % (v, v), timeout=60).read()
+        open(f + ".tmp", "wb").write(data)
+        os.replace(f + ".tmp", f)
+    return f
+
+
 def join(d, shots):
     """the app as a player: finds a game, and plays it through the relay"""
     from playwright.sync_api import sync_playwright
     src = os.path.join(HERE, "../android/app/src/main/java/xyz/mtgesp/mini")
     out = os.path.join(d, "java")
-    subprocess.run(["javac", "-Xlint:all", "-Werror", "--release", "17", "-d", out, os.path.join(src, "GameFinder.java"),
-                    os.path.join(src, "Relay.java"), os.path.join(HERE, "JoinHost.java")], check=True, stderr=subprocess.PIPE)
-    java = ["java", "-cp", out, "xyz.mtgesp.mini.JoinHost"]
+    zxing = zxing_jar()
+    subprocess.run(["javac", "-Xlint:all", "-Werror", "--release", "17", "-cp", zxing, "-d", out, os.path.join(src, "GameFinder.java"),
+                    os.path.join(src, "Relay.java"), os.path.join(src, "JoinCode.java"), os.path.join(HERE, "JoinHost.java")], check=True, stderr=subprocess.PIPE)
+    java = ["java", "-cp", out + os.pathsep + zxing, "xyz.mtgesp.mini.JoinHost"]
 
     def run(*a):
         return subprocess.run(java + list(a), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=60).stdout.strip()
@@ -207,6 +222,44 @@ def join(d, shots):
                        ("magic.local", "[magic.local, ]"), ("http://magic-2.local/", "[magic-2.local, ]"),
                        ("", "null"), ("not an address", "null"), ("1.2.3.4:99999", "null"), ("https://x.y", "null")):
         assert run("typed", text) == want, (text, run("typed", text))
+
+    for text, want in (("WIFI:T:WPA;S:AndroidShare_12\\;34;P:pa\\:ss<w>1;;", "wifi AndroidShare_12;34 pa:ss<w>1"),
+                       ("WIFI:S:MTG-Mini-AB12;T:WPA;P:mini1234;H:false;;", "wifi MTG-Mini-AB12 mini1234"), ("WIFI:T:nopass;S:Open;;", "wifi Open"),
+                       ("WIFI:T:WPA;P:S:x;;", "none"), ("http://192.168.49.1:8080/", "address [192.168.49.1, 8080]"),
+                       ("https://example.com/", "none"), ("hello", "none"), ("WIFI:", "none")):
+        assert run("code", text) == want, (text, run("code", text))
+    # the host's codes, as a camera might see them: both, each one, turned, tilted, blurred, small
+    import cv2
+    import numpy as np
+    os.makedirs(os.path.join(d, "codes"))
+    a = App(os.path.join(d, "codes"), 8794)
+    a.net("AndroidShare_12;34", "pa:ss<w>1", "192.168.49.1")
+    with sync_playwright() as pw:
+        b = pw.chromium.launch(executable_path=CHROME if os.path.exists(CHROME) else None)
+        pg = b.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2)
+        pg.goto(a.url + "/join")
+        for name in ("both", "wifi", "open"):
+            f = os.path.join(d, name + ".png")
+            pg.screenshot(path=f, full_page=True) if name == "both" else pg.locator("#" + name).screenshot(path=f)
+        b.close()
+    addr = "address [192.168.49.1, %d]" % a.port
+    a.quit()
+
+    def seen(im):
+        f = os.path.join(d, "grey")
+        im.tofile(f)
+        return run("read", f, str(im.shape[1]), str(im.shape[0]))
+    for name, want in (("both", "wifi AndroidShare_12;34 pa:ss<w>1"), ("wifi", "wifi AndroidShare_12;34 pa:ss<w>1"), ("open", addr)):
+        im = cv2.imread(os.path.join(d, name + ".png"), cv2.IMREAD_GRAYSCALE)
+        assert seen(im) == want, name
+        assert seen(np.ascontiguousarray(np.rot90(im))) == want, name + " turned"
+    h, w = im.shape
+    view = np.full((720, 1280), 90, np.uint8)
+    k = cv2.getPerspectiveTransform(np.float32([[0, 0], [w, 0], [w, h], [0, h]]), np.float32([[420, 120], [830, 170], [800, 620], [400, 560]]))
+    view = cv2.warpPerspective(im, k, (1280, 720), dst=view, borderMode=cv2.BORDER_TRANSPARENT)
+    view = cv2.GaussianBlur(view, (5, 5), 0)
+    assert seen(np.ascontiguousarray(view)) == addr, "tilted and blurred"
+    assert seen(np.full((720, 1280), 90, np.uint8)) == "none"
 
     a = App(d, 8080)
     if a.port != 8080:
