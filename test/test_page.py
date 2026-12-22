@@ -78,7 +78,7 @@ def main():
                         return {top:t.top,bottom:t.bottom,h:t.height,nav:v.bottom,right:v.right,hl:l.left,wide:document.documentElement.scrollWidth,
                         gray:[...document.querySelectorAll('#tbl .t')].map(e=>{const q=s=>e.querySelector(s).getBoundingClientRect(),m=q('.mid'),g=document.createRange();
                             g.selectNodeContents([...e.querySelector('.l').childNodes].find(x=>x.nodeType==3));const w=g.getBoundingClientRect(),b=e.getBoundingClientRect();
-                            return m.left<=w.left&&m.right>=w.right&&m.top>=q('.n').bottom&&m.bottom<=b.bottom&&m.left-b.left>=8}),
+                            return m.left<=w.left&&m.right>=w.right&&m.width<=w.width*1.12&&m.top>=q('.n').bottom&&m.bottom<=b.bottom&&m.left-b.left>=8}),
                         clip:[...document.querySelectorAll('#tbl .t')].filter(e=>e.querySelector('.n').getBoundingClientRect().bottom>e.querySelector('.l').getBoundingClientRect().top+4).length}}""")
                     assert m["bottom"] <= h and m["top"] >= m["nav"] and m["h"] >= h * 0.8, (n, w, h, m)
                     assert m["right"] <= m["hl"] and m["wide"] <= w and m["clip"] == 0 and all(m["gray"]), (n, w, h, m)
@@ -161,7 +161,7 @@ def main():
                     w=x=>{const g=document.createRange();g.selectNodeContents(x);return g.getBoundingClientRect()},[a,b]=[...e.querySelectorAll('.pm')].map(w),t=w([...e.querySelector('.l').childNodes].find(x=>x.nodeType==3));
                     return a.right<=m.left&&b.left>=m.right&&m.left<=t.left&&m.right>=t.right})""")
                 assert all(marks), (n, marks)                                  # the box covers the number, not the -/+ marks
-                assert m["width"] <= r[2] * 0.75 and m["height"] >= 28, (n, m)
+                assert m["width"] <= r[2] * 0.75 and m["height"] >= 24, (n, m)
                 pg.mouse.click(m["x"] + m["width"] / 2, m["y"] + m["height"] / 2)
                 assert pg.locator("#sheet").is_visible()
                 pg.click("#sh button:has-text('Close')")
@@ -242,12 +242,12 @@ def main():
             side(0, "right")
             assert '"life":39' in get("/state")
             assert not pg.locator("#sheet").is_visible()
-            # the middle zone stays the same width for 1 and 2 digits
+            # the box behind the number stays nearly as wide with 1 digit
             def midw(): return round(pg.locator("#tbl .t").nth(0).locator(".l").bounding_box()["width"], 1)
             w40 = midw()
             get("/act?p=0&d=-20"); get("/act?p=0&d=-14"); pg.wait_for_timeout(1200)
             assert '"life":5' in get("/state"), get("/state")
-            assert midw() == w40, (midw(), w40)
+            assert w40 * 0.8 <= midw() <= w40, (midw(), w40)   # one digit: still easy to tap
             shot("1b-table-5")
             get("/act?p=0&d=20"); get("/act?p=0&d=14"); pg.wait_for_timeout(1200)
             assert midw() == w40

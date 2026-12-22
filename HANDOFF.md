@@ -502,8 +502,9 @@ tag is the same number with a v (`v0.1.04`).
     (`.mid`, was smaller than the number) open the seat's sheet. Anywhere
     else: left half -1, right half +1. Before, wide seats had no shading
     and the number's whole column opened the sheet.
-  - Thin seats (`.th`, under 110 px): the box hugs the number and the -/+
-    marks are smaller, at the edges, so the box never covers them.
+  - The box covers only the number (a bit wider with one digit), on every
+    seat (the user's ask). On thin seats (`.th`, under 110 px) the -/+ marks
+    are smaller and at the edges, so the box never covers them.
   - Name strip height is `--nh`: 34 px, 26 px in landscape; the same
     numbers are in `drawTable` (`fs`).
   - Tested: `test_page.py` (box covers the number and clears the name for

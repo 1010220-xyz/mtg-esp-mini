@@ -33,8 +33,8 @@ header{order:2;padding:0 12px;gap:12px}header b{display:none}#gsw button{padding
 .t{position:absolute;border:1px solid #000;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .t.out{opacity:.35}.t.me{box-shadow:inset 0 0 0 3px #fff}
 .t .n{position:absolute;top:3px;left:0;right:0;text-align:center;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
-/* the number's tap zone is a fixed width, a bit wider than two digits (ch = one digit with tabular-nums); only 3+ characters grow it */
-.t .l{font-weight:800;line-height:1;font-variant-numeric:tabular-nums;min-width:2.3ch;text-align:center}.t .tm{font-size:12px;opacity:.9}.t .bd{font-size:10px;opacity:.85;text-align:center;padding:0 2px}
+/* the number's box fits the number; at 9 life or less it stays about two digits wide (1.1em), so it's still easy to tap */
+.t .l{font-weight:800;line-height:1;font-variant-numeric:tabular-nums;min-width:1.1em;text-align:center}.t .tm{font-size:12px;opacity:.9}.t .bd{font-size:10px;opacity:.85;text-align:center;padding:0 2px}
 /* tap left of the life number = -1, right of it = +1, the number itself = the seat's sheet */
 .t .pm{position:absolute;top:0;bottom:0;display:flex;align-items:center;font-size:26px;font-weight:700;opacity:.45;pointer-events:none;padding:0 6px}
 /* the commander's name along the bottom: only the name itself is a link (Scryfall), the rest of the strip still takes -1/+1 taps */
@@ -49,10 +49,10 @@ header{order:2;padding:0 12px;gap:12px}header b{display:none}#gsw button{padding
 /* the shaded parts of a seat open its sheet: the name strip (--nh high) and the box behind the whole life number; the rest is -1 / +1 */
 .t{--nh:34px;padding-top:var(--nh)}
 .t .n{top:0;height:var(--nh);line-height:var(--nh);background:rgba(0,0,0,.2);border-bottom:1px solid rgba(0,0,0,.35)}
-.t .l{z-index:0}.t .mid{position:absolute;z-index:-1;left:-.07em;right:-.07em;top:-.08em;bottom:-.08em;border-radius:.2em;background:rgba(0,0,0,.16)}
+.t .l{z-index:0}.t .mid{position:absolute;z-index:-1;left:-.04em;right:-.04em;top:.03em;bottom:.03em;border-radius:.14em;background:rgba(0,0,0,.16)}
 .t .pm{top:var(--nh)}
-/* thin seats (7+ players, phone upright): the box hugs the number, and the -/+ marks sit at the edges, clear of it */
-.t.th .l{min-width:2ch}.t.th .mid{left:-2px;right:-2px}.t.th .pm{font-size:17px;padding:0 2px}
+/* thin seats (7+ players, phone upright): the -/+ marks sit at the edges, clear of the box */
+.t.th .pm{font-size:17px;padding:0 2px}
 /* the total of a group of taps, just under the life number (beside it on the seat's sheet) */
 .tg{position:absolute;left:50%;top:100%;transform:translateX(-50%);z-index:1;pointer-events:none;background:rgba(0,0,0,.82);color:#fff;border-radius:11px;padding:3px 9px;font-size:17px;line-height:1;font-weight:800;font-style:normal;white-space:nowrap}
 .tg::after{content:attr(data-v)}.tg[data-v=""]{display:none}
