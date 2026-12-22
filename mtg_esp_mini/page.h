@@ -48,6 +48,7 @@ header{order:2;padding:0 12px;gap:12px}header b{display:none}#gsw button{padding
 .t .l{position:relative}
 /* thin seats: the name strip is a button (THN px high), the rest is all -1 / +1 */
 .t.th .n{top:0;height:34px;line-height:34px;background:rgba(0,0,0,.2);border-bottom:1px solid rgba(0,0,0,.35)}
+.mid{display:none}.t.th .l{z-index:0}.t.th .mid{display:block;position:absolute;z-index:-1;left:50%;top:50%;width:.85em;height:1.25em;transform:translate(-50%,-50%);border-radius:.25em;background:rgba(0,0,0,.16)}
 .t.th{padding-top:34px}.t.th .pm{top:34px}
 /* the total of a group of taps, just under the life number (beside it on the seat's sheet) */
 .tg{position:absolute;left:50%;top:100%;transform:translateX(-50%);z-index:1;pointer-events:none;background:rgba(0,0,0,.82);color:#fff;border-radius:11px;padding:3px 9px;font-size:17px;line-height:1;font-weight:800;font-style:normal;white-space:nowrap}
@@ -111,7 +112,7 @@ canvas{width:100%;background:#0b0b16;border-radius:8px}
 <div id="top"><header><b>MTG-ESP Mini</b><span id="gsw"></span><span id="hl"><a id="wl" href="/wifi">Wi-Fi</a></span></header>
 <nav id="nav"><button data-t="table">Table</button><button data-t="me">Me</button><button data-t="game">Game</button><button data-t="tools">Tools</button><button data-t="setup">Setup</button></nav></div>
 
-<div id="p-table"><div id="tbl"></div><div id="rotb"></div><p class="hint">Tap left of a life total for −1, right of it for +1. Tap the number (or the name, when seats are narrow) for damage, counters, name, colour and result. Tap the timer bar to pass the turn.</p></div>
+<div id="p-table"><div id="tbl"></div><div id="rotb"></div><p class="hint">Tap left of a life total for −1, right of it for +1. Tap the number (its shaded middle or the name, when seats are narrow) for damage, counters, name, colour and result. Tap the timer bar to pass the turn.</p></div>
 <div id="p-me"><div id="mev"></div></div>
 
 <div id="p-turn" class="sec"><h3>Turn</h3>
@@ -302,18 +303,19 @@ function tileHTML(i,p){let b=cBadges(p);if(p.up>0)b.unshift('UC: pick!');else if
  if(S.monarch==i)b.unshift('♛');if(S.initiative==i)b.unshift('Init');if(p.r==3)b.unshift('Won');
  let t='';if(S.tracker&&S.turn>0){t=S.clock>0?fmt(Math.max(0,S.clock*60000-p.t)):fmt(p.t);}
  return `<div class="n">${(S.active==i?'▶ ':'')+(i==me?'★ ':'')+esc(p.name)}${p.team?' ('+p.team+')':''}</div>
- <div class="l">${p.life}${tgEl(i)}</div><div class="tm">${t}</div><div class="bd">${b.join(' · ')}</div>
+ <div class="l"><i class="mid"></i>${p.life}${tgEl(i)}</div><div class="tm">${t}</div><div class="bd">${b.join(' · ')}</div>
  <div class="pm" style="left:0">−</div><div class="pm" style="right:0">+</div>${cmdrs(p).length?`<div class="cm">${cmdrLinks(p)}</div>`:''}`;}
 /* a tap on a seat: left of the life number takes 1, right of it adds 1,
    on the number (its width, any height) opens the seat's sheet.
    Thin seats (.th, 7+ players on an upright phone) have no room for three
-   zones side by side: the name strip on top opens the sheet, and the whole
-   rest of the seat is -1 on its left half, +1 on its right half. */
+   zones side by side: the name strip on top and the shaded middle of the
+   number (.mid) open the sheet, and all the rest of the seat is -1 on its
+   left half, +1 on its right half. */
 const THN=34;   /* height of a thin seat's name strip */
 function tileTap(e,i){const t=e.currentTarget,l=t.querySelector('.l');if(!l)return sheet(i);
  const tr=t.getBoundingClientRect(),lr=l.getBoundingClientRect(),x=e.clientX;
- const th=t.classList.contains('th'),mid=(tr.left+tr.right)/2;
- const d=th?(e.clientY<tr.top+THN?0:x<mid?-1:1):x<lr.left?-1:x>lr.right?1:0;if(!d)return sheet(i);
+ const th=t.classList.contains('th'),mid=(tr.left+tr.right)/2,y=e.clientY,m=t.querySelector('.mid').getBoundingClientRect();
+ const d=th?(y<tr.top+THN||(x>=m.left&&x<=m.right&&y>=m.top&&y<=m.bottom)?0:x<mid?-1:1):x<lr.left?-1:x>lr.right?1:0;if(!d)return sheet(i);
  const f=document.createElement('div');f.className='fl';
  f.style.cssText=th?`${d<0?'left':'right'}:0;top:${THN}px;width:50%`:d<0?`left:0;width:${lr.left-tr.left}px`:`right:0;width:${tr.right-lr.right}px`;t.appendChild(f);
  act('p='+i+'&d='+d);}

@@ -471,7 +471,8 @@ tag is the same number with a v (`v0.1.04`).
     asked for while another was on its way was dropped): `load(1)` asks
     again.
   - **Thin seats** (under 110 px wide: 7+ players, phone upright; the
-    user: area too small): the shaded name strip opens the seat's sheet;
+    user: area too small): the shaded name strip and the shaded middle of
+    the number (`.mid`, the user's ask) open the seat's sheet;
     all the rest is -1 (left half) / +1 (right half). The table is also
     taller with 7+ players. Wider seats work as before.
   - **App back button**: closes an open window, else goes to the Table tab
