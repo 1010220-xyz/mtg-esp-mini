@@ -195,6 +195,11 @@ works, but Pages may refuse to publish from a tag. First time only: under
 `arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc mtg_esp_mini`
 (ESP32 core 3.3.13).
 
+## Android app
+
+An Android phone can host the game instead of a board: see
+[android/README.md](android/README.md).
+
 ## License
 
 GPL-3.0. This repo includes code and text from MTG-ESP / knobby (the phone

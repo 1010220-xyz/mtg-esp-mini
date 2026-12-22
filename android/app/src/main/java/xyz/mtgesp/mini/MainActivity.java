@@ -1,0 +1,219 @@
+package xyz.mtgesp.mini;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.Insets;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Start screen (how should players join?), then the same page every
+ * player gets, with a small bar for the join codes and stopping.
+ */
+public class MainActivity extends Activity {
+    private static final int BG = 0xFF0D0D12, ASK_WIFI = 1, ASK_HOTSPOT = 2;
+
+    private LinearLayout root, bar, start;
+    private TextView status, startMsg;
+    private WebView web;
+    private boolean showing;                   /* the game page is loaded */
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        root = column();
+        root.setBackgroundColor(BG);
+        root.setOnApplyWindowInsetsListener((v, in) -> {      /* keep clear of the camera, system bars and keyboard */
+            pad(v, in);
+            return in;
+        });
+
+        bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(10), 0, dp(6), 0);
+        status = text("", 13);
+        bar.addView(status, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        bar.addView(button("Join codes", v -> web.loadUrl(local("/join"))));
+        bar.addView(button("Stop", v -> new AlertDialog.Builder(this)
+                .setMessage("Stop hosting? Everyone is disconnected. The game is saved.")
+                .setPositiveButton("Stop hosting", (d, w) -> stopService(new Intent(this, HostService.class)))
+                .setNegativeButton("Cancel", null).show()));
+        root.addView(bar);
+
+        start = column();
+        start.setGravity(Gravity.CENTER);
+        start.setPadding(dp(24), dp(24), dp(24), dp(24));
+        TextView title = text("MTG-ESP Mini", 28);
+        title.setGravity(Gravity.CENTER);
+        start.addView(title);
+        TextView sub = text("This phone runs the game. Everyone else joins in their browser.", 16);
+        sub.setGravity(Gravity.CENTER);
+        sub.setPadding(0, dp(8), 0, dp(24));
+        start.addView(sub);
+        start.addView(button("Host on this Wi-Fi", v -> ask(false)), wide());
+        start.addView(button("No Wi-Fi: use this phone's hotspot", v -> ask(true)), wide());
+        startMsg = text("", 14);
+        startMsg.setTextColor(0xFFFFD54F);
+        startMsg.setPadding(0, dp(16), 0, 0);
+        start.addView(startMsg);
+        root.addView(start, fill());
+
+        makeWeb();
+        setContentView(root);
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        HostService.listener = this::show;
+        show();
+        web.onResume();
+    }
+
+    @Override protected void onStop() {
+        web.onPause();
+        HostService.listener = null;
+        super.onStop();
+    }
+
+    @Override protected void onDestroy() {
+        web.destroy();
+        super.onDestroy();
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() {
+        if (HostService.running && web.canGoBack()) web.goBack();
+        else moveTaskToBack(true);             /* hosting carries on */
+    }
+
+    private void show() {
+        boolean on = HostService.running;
+        bar.setVisibility(on ? View.VISIBLE : View.GONE);
+        web.setVisibility(on ? View.VISIBLE : View.GONE);
+        start.setVisibility(on ? View.GONE : View.VISIBLE);
+        startMsg.setText(HostService.message);
+        if (on) {
+            String s = HostService.ip.isEmpty() ? "Waiting for a network…" : "http://" + HostService.ip + ":" + HostService.port;
+            if (!HostService.message.isEmpty()) s = HostService.message + "\n" + s;
+            status.setText(s);
+            if (!showing) { web.clearHistory(); web.loadUrl(local("/join")); }
+        } else if (showing) web.loadUrl("about:blank");
+        showing = on;
+    }
+
+    private static String local(String path) { return "http://127.0.0.1:" + HostService.port + path; }
+
+    /* ---------- starting ---------- */
+    private void ask(boolean hotspot) {
+        List<String> need = new ArrayList<>();
+        if (Build.VERSION.SDK_INT >= 33) need.add(Manifest.permission.POST_NOTIFICATIONS);
+        if (hotspot) need.add(hotspotPermission());
+        need.removeIf(p -> checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED);
+        if (need.isEmpty()) host(hotspot);
+        else requestPermissions(need.toArray(new String[0]), hotspot ? ASK_HOTSPOT : ASK_WIFI);
+    }
+
+    /** Android ties starting a hotspot to this permission; the app never looks up a location. */
+    private static String hotspotPermission() {
+        return Build.VERSION.SDK_INT >= 33 ? Manifest.permission.NEARBY_WIFI_DEVICES : Manifest.permission.ACCESS_FINE_LOCATION;
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
+        super.onRequestPermissionsResult(code, p, r);
+        if (p.length == 0) return;             /* interrupted */
+        if (code == ASK_HOTSPOT && checkSelfPermission(hotspotPermission()) != PackageManager.PERMISSION_GRANTED) {
+            startMsg.setText(Build.VERSION.SDK_INT >= 33
+                    ? "Android needs the Nearby devices permission to start a hotspot. You can allow it in the phone's settings for this app."
+                    : "Android needs the Location permission to start a hotspot. The app doesn't use your location.");
+            return;
+        }
+        host(code == ASK_HOTSPOT);             /* works without notifications too */
+    }
+
+    private void host(boolean hotspot) {
+        startMsg.setText("");
+        startForegroundService(new Intent(this, HostService.class).setAction(HostService.START).putExtra(HostService.HOTSPOT, hotspot));
+    }
+
+    /* ---------- the page ---------- */
+    @SuppressLint("SetJavaScriptEnabled")
+    private void makeWeb() {
+        web = new WebView(this);
+        web.setBackgroundColor(BG);
+        web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setDomStorageEnabled(true);          /* remembers "This is me" */
+        web.setWebChromeClient(new WebChromeClient());         /* the page's questions (confirm, prompt) */
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                Uri u = r.getUrl();
+                if ("127.0.0.1".equals(u.getHost())) return false;
+                if ("http".equals(u.getScheme()) || "https".equals(u.getScheme())) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, u)); }      /* card lookup: the real browser */
+                    catch (RuntimeException e) { startMsg.setText(""); }
+                }
+                return true;
+            }
+        });
+        root.addView(web, fill());
+    }
+
+    /* ---------- layout helpers ---------- */
+    @SuppressWarnings("deprecation")
+    private static void pad(View v, WindowInsets in) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+            v.setPadding(i.left, i.top, i.right, i.bottom);
+        } else v.setPadding(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(), in.getSystemWindowInsetRight(), in.getSystemWindowInsetBottom());
+    }
+
+    private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+
+    private LinearLayout column() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        return l;
+    }
+
+    private TextView text(String s, int sp) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTextColor(Color.WHITE);
+        return t;
+    }
+
+    private Button button(String s, View.OnClickListener l) {
+        Button b = new Button(this);
+        b.setText(s);
+        b.setAllCaps(false);
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    private static LinearLayout.LayoutParams wide() {
+        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    private static LinearLayout.LayoutParams fill() {
+        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
+    }
+}

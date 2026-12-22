@@ -4,7 +4,9 @@
    seating screen, Undercity, custom counters, card lookup (Scryfall),
    two games on one board (Game A / Game B switch at the top),
    commander history (Played before, on the Commander screen),
-   adding a player mid-game, table ends for any player count. */
+   adding a player mid-game, table ends for any player count.
+   The Android app (android/) serves this same page with window.APP set:
+   it leaves out the board-only parts (Wi-Fi page, chip, firmware). */
 #ifndef MINI_PAGE_H
 #define MINI_PAGE_H
 
@@ -91,7 +93,7 @@ canvas{width:100%;background:#0b0b16;border-radius:8px}
 .smap.pick button:not(.sel){outline:2px solid #80cbc4;outline-offset:-5px}
 #swt{font-size:15px;margin:4px 0;min-height:36px}
 </style></head><body>
-<header><b>MTG-ESP Mini</b><span id="gsw"></span><a href="/wifi">Wi-Fi</a></header>
+<header><b>MTG-ESP Mini</b><span id="gsw"></span><a id="wl" href="/wifi">Wi-Fi</a></header>
 <nav id="nav"><button data-t="table">Table</button><button data-t="me">Me</button><button data-t="game">Game</button><button data-t="tools">Tools</button><button data-t="setup">Setup</button></nav>
 
 <div id="p-table"><div id="tbl"></div><div id="rotb"></div><p class="hint">Tap left of a life total for −1, right of it for +1. Tap the number for damage, counters, name, colour and result. Tap the timer bar to pass the turn.</p></div>
@@ -180,7 +182,9 @@ const LMAX=10,APMAX=10;   /* seats; phones the board's own hotspot takes */
 /* Setup > New game, 9-10 players: the hotspot can't take everyone, so the board must be on home Wi-Fi */
 function apWarn(n){const o=S&&S.two?S.npo:0,tot=n+o;if(tot<=APMAX)return '';const ip=DS&&DS.ip;
  const who=o?`${tot} players (both games)`:`${n} players`;
+ if(window.APP&&!(DS&&DS.hotspot))return '';
  const box=t=>`<div class="hwarn" style="border:2px solid #ffb74d;background:#2a2210;color:#ffe0b2;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:14px;text-align:left">⚠ ${t}</div>`;
+ if(window.APP)return box(`This phone's hotspot may not take ${tot-1} other phones. For ${who}, use a Wi-Fi network instead if you can. You can still start the game now.`);
  if(ip)return box(`The board's own hotspot takes ${APMAX} phones at most. This board is on home Wi-Fi, so with ${who} have everyone join <b>${esc(DS.home||'your home Wi-Fi')}</b> and open <b>http://${esc(ip)}</b>${DS.mdns?` (or http://${esc(DS.mdns)}.local)`:''}.`);
  return box(`The board's own hotspot takes ${APMAX} phones at most. For ${who}, connect the board to your home Wi-Fi first (<a href="/wifi" style="color:#ffd54f">Wi-Fi</a>, top right), then everyone joins that network and opens the board's address (shown on Setup → Device). You can still start the game now.`);}
 const LS=(k,d)=>{try{return localStorage.getItem(k)??d}catch(e){return d}},SS=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
@@ -443,6 +447,8 @@ function memHTML(){const kb=b=>Math.round(b/1024)+' KB';
  return `<b>${kb(MEM.free)} free</b><br><span style="font-size:13px;opacity:.8">largest piece ${kb(MEM.block)} · lowest since start ${kb(MEM.min)}<br>${ok?'Enough for updates straight from GitHub':'Low: updates will go through the phone'}</span>`;}
 function dispHTML(){if(!DS)return '<div class="sec"><h3>Device</h3><p class="hint">Loading…</p></div>';
  const ln=(k,v)=>`<div class="row"><span class="lbl">${k}</span><span>${v}</span></div>`;
+ if(window.APP)return `<div class="sec"><h3>Host phone</h3>${DS.hotspot?ln('Hotspot',esc(DS.hotspot)):''}${ln('Address',DS.url?esc(DS.url):'no network')}${ln('Version',esc(DS.ver))}
+ <div class="row"><button onclick="location.href='/join'">Show join codes</button></div></div>`;
  const hs=esc(DS.hotspot)+(DS.apoff?(DS.apon===false?' · off while on home Wi-Fi':' · on (goes off on home Wi-Fi)'):'');
  const tc=DS.temp==null?'':ln('Chip temperature',DS.temp+' °C'+(DS.temp>=80?' · hot: give it some air':''));
  return `<div class="sec"><h3>Device</h3>${ln('Hotspot',hs)}
@@ -689,7 +695,7 @@ function draw(){meFollow();if(S.active!==GWA){GWA=S.active;GW=-1;}   /* the turn
  document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==tab));
  ['table','me','game','tools','setup'].forEach(t=>$('p-'+t).style.display=t==tab?'block':'none');
  $('p-turn').style.display=(tab=='table'||tab=='me')?'block':'none';
- const pcOn=tab=='table'&&S.pce;$('p-plane').style.display=pcOn?'block':'none';if(pcOn&&!PC)plane();$('p-ota').style.display=tab=='setup'?'block':'none';
+ const pcOn=tab=='table'&&S.pce;$('p-plane').style.display=pcOn?'block':'none';if(pcOn&&!PC)plane();$('p-ota').style.display=tab=='setup'&&!window.APP?'block':'none';
  $('pz').textContent=S.paused?'Resume':'Pause';$('trk').textContent='Turn Tracker: '+(S.tracker?'ON':'OFF');
  if(tab=='table')drawTable();else if(tab=='me')drawMe();else if(tab=='game')drawGame();else if(tab=='setup')drawSetup();
  if(open>=0&&kind=='p')sheet(open,true);if(kind=='w')seatWiz(true);}
@@ -712,6 +718,7 @@ function chart(){Promise.all([fetch('/chart').then(r=>r.json()),fetch('/state').
  $('leg').innerHTML=s.players.map(p=>`<span style="color:${p.color}">■ ${esc(p.name)} ${p.life}</span>`).join('')+`<span style="opacity:.6">last ${Math.ceil(span/60000)} min</span>`;});}
 addEventListener('resize',()=>S&&draw());
 if(!['table','me','game','tools','setup'].includes(tab))tab='table';
+if(window.APP){$('wl').textContent='Join';$('wl').href='/join';}
 drawMana();load();setTab(tab);setInterval(load,1000);setInterval(()=>{if(tab=='table'&&S&&S.pce)plane();if(tab=='setup')dset();},5000);
 </script></body></html>)HTML";
 

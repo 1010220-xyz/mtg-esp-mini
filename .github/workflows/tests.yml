@@ -24,6 +24,7 @@ jobs:
         run: python3 test/test_game.py
       - name: Phone page (headless Chrome)
         run: |
-          pip install playwright
+          pip install playwright opencv-python-headless
           python3 -m playwright install --with-deps chromium
           python3 test/test_page.py
+          python3 test/test_app.py

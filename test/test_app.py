@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Tests the phone app's server (android/app/src/main/cpp/app_core.cpp)
+on a PC: real network requests, saving, many phones at once, the join
+codes (read back from a screenshot) and the page in app mode.
+Needs: pip install playwright opencv-python-headless, and Chrome.
+Usage: python3 test/test_app.py [--shots DIR]"""
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CHROME = "/usr/bin/google-chrome"
+
+
+class App:
+    def __init__(self, d, port=8790):
+        self.p = subprocess.Popen([os.path.join(HERE, "app-host"), d, str(port)], stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, text=True)
+        self.port = int(self.p.stdout.readline())
+        self.url = "http://127.0.0.1:%d" % self.port
+
+    def get(self, path):
+        return urllib.request.urlopen(self.url + path, timeout=15).read().decode()
+
+    def state(self, g=0):
+        return json.loads(self.get("/state" + ("?g=1" if g else "")))
+
+    def net(self, ssid, pw, ip):
+        self.p.stdin.write("net %s|%s|%s\n" % (ssid, pw, ip))
+        self.p.stdin.flush()
+        assert self.p.stdout.readline() == "ok\n"
+
+    def quit(self):
+        self.p.stdin.write("quit\n")
+        self.p.stdin.flush()
+        assert self.p.wait(10) == 0, "app-host didn't stop cleanly"
+
+
+def saving(d):
+    a = App(d)
+    a.get("/act?newgame=1&np=5&life=40")
+    a.get("/act?p=1&name=" + urllib.parse.quote("Zoë"))
+    a.get("/act?p=1&d=-7")
+    a.get("/act?p=1&ck=0&cmdr=" + urllib.parse.quote("Atraxa, Praetors' Voice"))
+    a.get("/act?two=1")
+    a.get("/act?g=1&newgame=1&np=3&life=30")
+    a.get("/act?g=1&p=2&d=-4")
+    a.quit()
+    a = App(d)
+    s, b = a.state(), a.state(1)
+    assert len(s["players"]) == 5 and s["players"][1]["life"] == 33 and s["players"][1]["name"] == "Zoë"
+    assert len(b["players"]) == 3 and b["players"][2]["life"] == 26
+    assert "Atraxa" in a.get("/lists")
+    # killed without warning a moment after a tap: that tap is still there
+    a.get("/act?p=1&d=-3")
+    time.sleep(1.2)
+    a.p.kill()
+    a.p.wait()
+    a = App(d)
+    assert a.state()["players"][1]["life"] == 30
+    a.quit()
+    # damaged save files: starts a new game, doesn't crash
+    for f in os.listdir(d):
+        open(os.path.join(d, f), "wb").write(b"junk")
+    a = App(d)
+    assert len(a.state()["players"]) >= 1
+    a.quit()
+
+
+def busy(d):
+    """12 phones tapping at once, some stuck or talking nonsense."""
+    a = App(d)
+    a.get("/act?newgame=1&np=4&life=40")
+    stuck = []
+    for data in (b"", b"GET /sta", b"\x00\xff\r\n\r\n", b"GET\r\n\r\n", b"POST / HTTP/1.1\r\n\r\n", b"GET /act?p=99&d=%zz% HTTP/1.1\r\n\r\n"):
+        s = socket.create_connection(("127.0.0.1", a.port))
+        s.sendall(data)
+        stuck.append(s)
+    bad = []
+
+    def phone():
+        try:
+            for _ in range(20):
+                a.get("/act?p=0&d=1")
+                a.state()
+            assert a.get("/").rstrip().endswith("</html>")
+        except Exception as e:  # noqa: BLE001
+            bad.append(e)
+    t = [threading.Thread(target=phone) for _ in range(12)]
+    [x.start() for x in t]
+    [x.join() for x in t]
+    assert not bad, bad
+    assert a.state()["players"][0]["life"] == 40 + 240
+    s = socket.create_connection(("127.0.0.1", a.port))
+    s.sendall(b"GET /" + b"a" * 9000)
+    assert b"400" in s.recv(100)
+    try:
+        a.get("/ota/check")
+        raise AssertionError("/ota/check answered")
+    except urllib.error.HTTPError as e:
+        assert e.code == 404
+    b = App(tempfile.mkdtemp(), a.port)        # port taken: the next one
+    assert b.port == a.port + 1
+    b.quit()
+    a.quit()
+    [x.close() for x in stuck]
+
+
+def page(d, shots):
+    import cv2
+    from playwright.sync_api import sync_playwright
+    a = App(d)
+    errors = []
+    with sync_playwright() as pw:
+        b = pw.chromium.launch(executable_path=CHROME if os.path.exists(CHROME) else None)
+        pg = b.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2)
+        pg.on("pageerror", lambda e: errors.append(str(e)))
+
+        def shot(name):
+            f = os.path.join(shots or d, name + ".png")
+            pg.screenshot(path=f, full_page=True)
+            return f
+
+        def codes(name):
+            ok, text, _, _ = cv2.QRCodeDetector().detectAndDecodeMulti(cv2.imread(shot(name)))
+            return sorted(text) if ok else []
+
+        pg.goto(a.url + "/join")
+        assert pg.locator("#nonet").count() == 1
+        a.net("", "", "192.168.1.23")
+        pg.wait_for_selector("#open", timeout=8000)             # refreshes by itself
+        u = "http://192.168.1.23:%d/" % a.port
+        assert codes("join-wifi") == [u], codes("join-wifi")
+        a.net("AndroidShare_12;34", "pa:ss<w>1", "192.168.49.1")
+        pg.goto(a.url + "/join")
+        u = "http://192.168.49.1:%d/" % a.port
+        got = codes("join-hotspot")
+        assert got == sorted(["WIFI:T:WPA;S:AndroidShare_12\\;34;P:pa\\:ss<w>1;;", u]), got
+        assert "pa:ss<w>1" in pg.inner_text("#wifi")
+
+        pg.click("text=Back to the game")
+        pg.wait_for_selector("#tbl .t")
+        assert pg.inner_text("#wl") == "Join"
+        pg.wait_for_timeout(500)
+        shot("table")
+        pg.click("nav button[data-t=setup]")
+        pg.wait_for_selector("text=Host phone")
+        pg.wait_for_timeout(1500)
+        t = pg.inner_text("body")
+        for w in ("Firmware", "Chip", "memory", "Wi-Fi settings", "Restart the device"):
+            assert w not in t, "board-only text in the app: " + w
+        shot("setup")
+        pg.click("text=Show join codes")
+        pg.wait_for_selector("#open")
+        b.close()
+    a.quit()
+    assert not errors, errors
+
+
+if __name__ == "__main__":
+    shots = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None
+    if shots:
+        os.makedirs(shots, exist_ok=True)
+    for name, f in (("saving", saving), ("busy", busy), ("page", lambda d: page(d, shots))):
+        d = tempfile.mkdtemp()
+        f(d)
+        shutil.rmtree(d)
+        print("ok   ", name)

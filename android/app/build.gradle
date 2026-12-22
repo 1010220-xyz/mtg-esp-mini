@@ -1,0 +1,39 @@
+plugins { id "com.android.application" version "8.7.3" }
+
+// Same version as the board: mtg_esp_mini/version.h
+def ver = (file("../../mtg_esp_mini/version.h").text =~ /#define MINI_VERSION "(\d+)\.(\d+)\.(\d+)"/)[0]
+
+android {
+    namespace "xyz.mtgesp.mini"
+    compileSdk 35
+    ndkVersion "27.0.12077973"
+
+    defaultConfig {
+        applicationId "xyz.mtgesp.mini"
+        minSdk 26                       // Android 8: the first with app hotspots
+        targetSdk 35
+        versionName "${ver[1]}.${ver[2]}.${ver[3]}"
+        versionCode ver[1].toInteger() * 1000000 + ver[2].toInteger() * 10000 + ver[3].toInteger()
+        ndk { abiFilters "arm64-v8a", "armeabi-v7a", "x86_64" }
+    }
+    externalNativeBuild { cmake { path "src/main/cpp/CMakeLists.txt" } }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // With a key (see android/README.md) every build installs over the last
+    // one and keeps the saved game. Without one, a throwaway key is used.
+    def key = System.getenv("ANDROID_KEYSTORE_FILE")
+    if (key) {
+        signingConfigs {
+            own {
+                storeFile file(key)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias "mini"
+                keyPassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+    buildTypes { release { signingConfig key ? signingConfigs.own : signingConfigs.debug } }
+}

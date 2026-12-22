@@ -374,7 +374,7 @@ tag is the same number with a v (`v0.1.04`).
       forget asks / Cancel keeps, typed text kept, none for an empty
       seat).
 
-- 0.1.14: not built yet (current `main`; 0.1.13 is released). Saved
+- 0.1.14: **tagged** (v0.1.14, commit 86af20c). Saved
   settings, names, stats and games are kept (no format change: two spare
   bytes used).
   - **Add a player mid-game** (the user's ask: "add a player mid game and
@@ -427,8 +427,32 @@ tag is the same number with a v (`v0.1.04`).
     order, table ends in the preview, name, life, seat 3, this phone
     follows Dee, another phone's insert, name refused, Table full).
 
+- 0.1.15: not built yet. **Android app** (`android/`, read its README.md):
+  an Android phone hosts the game in place of a board; everyone else joins
+  by browser. The user chose adapting this code over a rewrite.
+  - Shares game.cpp, api.cpp, planes.c and page.h with the board. The
+    board's own behaviour is unchanged; page.h only gained `window.APP`
+    checks (header link "Join", Setup → Host phone, no firmware section,
+    own hotspot warning).
+  - Port 8080 (Android doesn't allow 80), next free one if taken. No
+    `magic.local` name: players scan the code on `/join`.
+  - Saves to files in the app: cfg, optb, game, gameb (full size, not
+    packed), cmdh, 0.5 s after a change.
+  - Tested on a PC: `test/test_app.py` (saving, restart, sudden kill,
+    damaged files, 12 phones at once, QR codes read back, page in app
+    mode), all game and page tests. The Java was type-checked against
+    Android 15's class list. **Never built into an app or run on a phone.**
+  - Android build tools can't be downloaded in the cloud workspace: build
+    with Actions → Build Android app.
+  - iPhone as host: not started. It would have to stay on screen; GPL and
+    the App Store is an open question.
+
 ## Next steps
 
+0000. Build the Android app (ask first), install it, and check: hosting on
+   Wi-Fi; hosting on the hotspot with an iPhone and an Android joining;
+   lock the host for 10 minutes while others play; stop and start again
+   (game comes back); how many phones the hotspot takes.
 000. Build 0.1.14: Game → + Add a player mid-game at seat 2 or 3: lives,
    commander damage and whose turn stay with each player; phones that
    picked "This is me" stay on their player. Setup → Table ends → Both
