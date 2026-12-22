@@ -149,6 +149,12 @@ public class MainActivity extends Activity {
     private static final String BACK = "(function(){if(location.pathname=='/join'||location.pathname=='/wifi'){try{localStorage.setItem('knobbyTab','table')}catch(e){}"
             + "location.replace('/');return 1}return window.appBack?appBack():0})()";
 
+    /** A joined game's page comes from its host, and pages before 0.1.22 have no Leave link: add it (and hide Full screen, which the app doesn't need). */
+    private static final String LEAVE = "(function(){if(document.querySelector('a[href=\"mtgesp://leave\"]'))return;"
+            + "var h=document.getElementById('hl')||document.querySelector('header')||document.body,a=document.createElement('a'),f=document.getElementById('fs');"
+            + "a.href='mtgesp://leave';a.textContent='Leave';a.style.color='#ff8a80';h.appendChild(a);"
+            + "if(f)f.style.setProperty('display','none','important')})()";
+
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() {
         if (HostService.running) web.evaluateJavascript(BACK, r -> { if (!"1".equals(r)) backTwice(); });
@@ -610,6 +616,10 @@ public class MainActivity extends Activity {
                     catch (RuntimeException e) { startMsg.setText(""); }
                 }
                 return true;
+            }
+
+            @Override public void onPageFinished(WebView v, String url) {
+                if (relay != null && url.startsWith(game("/"))) v.evaluateJavascript(LEAVE, null);
             }
 
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {

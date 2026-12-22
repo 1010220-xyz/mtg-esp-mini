@@ -628,7 +628,12 @@ tag is the same number with a v (`v0.1.04`).
     plain http to other addresses. Each game keeps its own port, so "This is
     me" is remembered per game.
   - The page sees `MTGESPJoin` in the browser name: Leave at the top, no Full
-    screen link. Older hosts' pages don't have Leave: use back on the table.
+    screen link. Older hosts' pages don't have Leave (the user couldn't find it,
+    2026-12-22), so the app now adds it to any page without one and hides Full
+    screen (`LEAVE` in MainActivity.java, `onPageFinished`). Added after test
+    build 51047346121: **needs a new test build.** The script was tried in
+    Chrome on the 0.1.12, 0.1.17, 0.1.21 and current pages; the Java isn't
+    compiled yet.
   - **Scan the host's code** (the user's ask): `ScanView.java` (Android's older
     camera interface), `JoinCode.java` (ZXing core 3.5.3, from Maven when the
     app is built; the app only, nothing in the board's firmware). An address
@@ -689,7 +694,8 @@ A. 0.1.22 test app: **joining a board's game works** (the user, 2026-12-22;
       (waiting: the user wasn't near the board on 2026-12-22);
    3. another phone hosting on Wi-Fi: from the list, and Scan the host's code;
    4. another phone hosting on its hotspot: scan the Wi-Fi code, tap Connect.
-   Then: Leave and join again (still "This is me"); unplug the board (a
+   Then: Leave shows at the top on a board older than 0.1.22 (new test build);
+   Leave and join again (still "This is me"); unplug the board (a
    yellow line shows; the game comes back by itself); the camera picture is
    upright and not stretched, also with the phone on its side.
 B. 0.1.21 (released), with internet. Plane pictures are the right way up and
