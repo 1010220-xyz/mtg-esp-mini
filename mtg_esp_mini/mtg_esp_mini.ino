@@ -21,6 +21,7 @@
    (the phone page warns about this) */
 #define AP_MAX_PHONES 10      /* the ESP32-C3 hotspot's maximum (ESP-IDF) */
 #include "page.h"
+#include "icon.h"
 #include "version.h"
 #include "ota.h"
 
@@ -390,6 +391,11 @@ static void handle_any(void)
     /* the same page; /game/A and /game/B pick the game (the page reads its address) */
     server.sendHeader("Cache-Control", "no-store");
     server.send_P(200, "text/html; charset=utf-8", PAGE);
+    return;
+  }
+  if (uri == "/icon.png") {        /* iPhone home screen, browser tab */
+    server.sendHeader("Cache-Control", "max-age=86400");
+    server.send_P(200, "image/png", (const char *)ICON_PNG, sizeof(ICON_PNG));
     return;
   }
   if (uri == "/wifi") { handle_wifi(); return; }

@@ -49,6 +49,41 @@ def main():
             pg.goto(URL + "/")
             pg.wait_for_selector("#tbl .t")
 
+            # the icon, and Full screen
+            ic = urllib.request.urlopen(URL + "/icon.png")
+            assert ic.headers["Content-Type"] == "image/png" and ic.read(8) == b"\x89PNG\r\n\x1a\n"
+            assert pg.get_attribute("link[rel=apple-touch-icon]", "href") == "/icon.png"
+            pg.click("#fs")
+            pg.wait_for_function("document.fullscreenElement&&document.getElementById('fs').textContent=='Exit full'")
+            pg.click("#fs")
+            pg.wait_for_function("!document.fullscreenElement&&document.getElementById('fs').textContent=='Full screen'")
+            ip = b.new_context(viewport={"width": 375, "height": 667}, user_agent="Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)")
+            ip.add_init_script("delete Element.prototype.requestFullscreen;delete Element.prototype.webkitRequestFullscreen;")
+            ph = ip.new_page()
+            ph.on("pageerror", lambda e: errors.append("page error (iPhone): %s" % e))
+            ph.goto(URL + "/")
+            ph.wait_for_selector("#tbl .t")
+            ph.click("#fs")
+            assert "Add to Home Screen" in ph.inner_text("#sh")
+            ph.wait_for_timeout(1500)            # stays open while the page refreshes
+            assert ph.locator("#sheet").is_visible()
+            if shots:
+                os.makedirs(shots, exist_ok=True)
+                ph.screenshot(path=os.path.join(shots, "0-iphone-home-screen.png"))
+            ph.click("#sh button:has-text('Close')")
+            ph.evaluate("()=>{const g=document.getElementById('gsw');window.draw=()=>{};g.innerHTML='<button>Game A</button><button>Game B</button>';document.getElementById('fs').textContent='Exit full';}")
+            ph.set_viewport_size({"width": 360, "height": 640})
+            # the top row fits (the seats are frozen here, so only the row is measured)
+            hl, gs = ph.locator("#hl").bounding_box(), ph.locator("#gsw").bounding_box()
+            assert hl["x"] + hl["width"] <= 360 and hl["height"] < 40 and gs["x"] >= 0 and gs["x"] + gs["width"] <= hl["x"], (hl, gs)
+            if shots:
+                ph.screenshot(path=os.path.join(shots, "0-header-two-games.png"))
+            ip.add_init_script("Object.defineProperty(navigator,'standalone',{value:true})")
+            ph.reload()                          # opened from the home screen icon
+            ph.wait_for_selector("#tbl .t")
+            assert not ph.locator("#fs").is_visible()
+            ip.close()
+
             def shot(name):
                 if shots:
                     os.makedirs(shots, exist_ok=True)

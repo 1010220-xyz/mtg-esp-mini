@@ -14,6 +14,7 @@
 #include "../mtg_esp_mini/game.h"
 #include "../mtg_esp_mini/api.h"
 #include "../mtg_esp_mini/page.h"
+#include "../mtg_esp_mini/icon.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -85,6 +86,7 @@ int main()
         api_args_t args = parse_query(q);
         std::string body, type;
         if (path == "/" || path == "/game/A" || path == "/game/B" || path == "/game/a" || path == "/game/b") { reply(200, "text/html", PAGE); continue; }
+        if (path == "/icon.png") { reply(200, "image/png", std::string((const char *)ICON_PNG, sizeof(ICON_PNG))); continue; }
         if (path == "/_tick") { fake_ms += (uint32_t)atol(args.empty() ? "0" : args[0].second.c_str()); reply(200, "text/plain", "ok"); continue; }
         if (path == "/_sethome") {   /* /_sethome?ip=X&ssid=Y: pretend to be on home Wi-Fi (empty ip: not) */
             home_ip = args.size() > 0 ? args[0].second : "";

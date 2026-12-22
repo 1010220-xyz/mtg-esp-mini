@@ -18,7 +18,7 @@
 
     <application
         android:label="MTG-ESP Mini"
-        android:icon="@drawable/ic_app"
+        android:icon="@mipmap/ic_app"
         android:networkSecurityConfig="@xml/network"
         android:theme="@style/App">
         <activity

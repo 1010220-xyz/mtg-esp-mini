@@ -13,6 +13,8 @@
 
 static const char PAGE[] = R"HTML(<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<link rel="icon" type="image/png" href="/icon.png"><link rel="apple-touch-icon" href="/icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="MTG-ESP">
 <title>MTG-ESP Mini</title><style>
 *{box-sizing:border-box}
 /* taps are taps: no double-tap zoom (fast +1 +1 taps zoomed in); pinch zoom still works */
@@ -25,7 +27,9 @@ nav button{flex:1;border-radius:10px 10px 0 0;padding:9px 0;font-size:14px;backg
 nav button.on{background:#2e6b8a}
 #tbl{position:relative;margin:6px auto;width:98%}
 /* #top holds the title row and the tabs. Phone on its side: both share one slim row, so the table gets the height (LAND in the script is the same test) */
-#top{display:contents}#hl{display:flex;gap:16px}#hl a{padding:4px 0}
+#top{display:contents}#hl{display:flex;gap:16px}#hl a{padding:4px 0;white-space:nowrap}header b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#gsw{white-space:nowrap}
+/* small phone with Game A / Game B showing: they take the title's place */
+@media(max-width:430px){header b:has(+#gsw:not(:empty)){display:none}}
 @media(orientation:landscape) and (max-height:520px) and (min-width:560px){
 #top{display:flex;align-items:stretch;position:sticky;top:0;z-index:3;background:#15151f}
 nav{flex:1;order:1;position:static;padding:4px 0 0 6px}nav button{padding:6px 0}
@@ -118,7 +122,7 @@ canvas{width:100%;background:#0b0b16;border-radius:8px}
 .smap.pick button:not(.sel){outline:2px solid #80cbc4;outline-offset:-5px}
 #swt{font-size:15px;margin:4px 0;min-height:36px}
 </style></head><body>
-<div id="top"><header><b>MTG-ESP Mini</b><span id="gsw"></span><span id="hl"><a id="wl" href="/wifi">Wi-Fi</a></span></header>
+<div id="top"><header><b>MTG-ESP Mini</b><span id="gsw"></span><span id="hl"><a id="fs" href="#" style="display:none" onclick="fsTap();return false">Full screen</a><a id="wl" href="/wifi">Wi-Fi</a></span></header>
 <nav id="nav"><button data-t="table">Table</button><button data-t="me">Me</button><button data-t="game">Game</button><button data-t="tools">Tools</button><button data-t="setup">Setup</button></nav></div>
 
 <div id="p-table"><div id="tbl"></div><div id="rotb"></div><p class="hint">Tap the left half of a seat for −1, the right half for +1. Tap the shaded number or name for damage, counters, name, colour and result. Tap the timer bar to pass the turn.</p></div>
@@ -853,6 +857,17 @@ if(!['table','me','game','tools','setup'].includes(tab))tab='table';
 if(window.APP){$('wl').textContent='Join';$('wl').href='/join';
  /* the host's own screen (the app marks itself): the app asks before stopping */
  if(navigator.userAgent.includes('MTGESPHost'))$('hl').innerHTML+='<a href="mtgesp://stop" style="color:#ff8a80">Stop hosting</a>';}
+/* Full screen (hides the browser's address bar). Android and iPad: a tap switches it. iPhones can't, so the
+   tap explains Add to Home Screen. Not shown in the app's own screen or when opened from a home screen icon. */
+const FE=document.documentElement,FR=FE.requestFullscreen||FE.webkitRequestFullscreen,fsOn=()=>document.fullscreenElement||document.webkitFullscreenElement;
+function fsTap(){if(fsOn())return void(document.exitFullscreen||document.webkitExitFullscreen).call(document);
+ if(FR){const r=FR.call(FE);if(r&&r.catch)r.catch(()=>{});return;}
+ open=-1;kind='fs';showS(`<div class="row" style="justify-content:space-between"><b style="font-size:18px">Hide the address bar</b><button onclick="closeS()">Close</button></div>
+ <p style="line-height:1.5">iPhones only allow this from a home screen icon:</p><ol style="line-height:1.6;padding-left:22px"><li>Open <b>${esc(location.host)}</b> in Safari.</li><li>Tap <b>Share</b>, then <b>Add to Home Screen</b>.</li><li>Open the game from the new icon.</li></ol>
+ <p class="hint" style="text-align:left">The icon always opens this address. If the game's address changes, add it again. You may have to pick your seat again on the Me tab the first time.</p>`);}
+function fsDraw(){const app=navigator.userAgent.includes('MTGESPHost'),own=navigator.standalone||matchMedia('(display-mode:standalone)').matches;
+ $('fs').style.display=!app&&!own&&(FR||/iPhone|iPod/.test(navigator.userAgent))?'':'none';$('fs').textContent=fsOn()?'Exit full':'Full screen';}
+['fullscreenchange','webkitfullscreenchange'].forEach(e=>document.addEventListener(e,fsDraw));fsDraw();
 drawMana();load();setTab(tab);setInterval(load,1000);setInterval(()=>{if(tab=='table'&&S&&S.pce)plane();if(tab=='setup')dset();},5000);
 </script></body></html>)HTML";
 

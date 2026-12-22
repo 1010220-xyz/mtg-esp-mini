@@ -26,6 +26,7 @@
 #include "game.h"
 #include "api.h"
 #include "page.h"
+#include "icon.h"
 #include "version.h"
 #include "qrcodegen.h"
 
@@ -335,6 +336,7 @@ static std::string answer(const std::string &request)
 
     if (path == "/" || path == "/index.html" || strcasecmp(path.c_str(), "/game/a") == 0 || strcasecmp(path.c_str(), "/game/b") == 0)
         return response(200, "text/html", app_page());
+    if (path == "/icon.png") return response(200, "image/png", std::string((const char *)ICON_PNG, sizeof(ICON_PNG)));
     if (path == "/join") return response(200, "text/html", join_page());
 
     std::string body, type;

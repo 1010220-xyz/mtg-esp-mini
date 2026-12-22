@@ -43,6 +43,10 @@ board.
 3. The table page usually opens by itself. If it doesn't, open
    **http://192.168.4.1**.
 
+To hide the browser's address bar, tap **Full screen** at the top (Android
+and iPad). On an iPhone, open the page in Safari and use **Share → Add to
+Home Screen**, then open the game from that icon.
+
 Up to 10 phones can be on the hotspot at once. Each player can pick their
 seat on the **Me** tab. The game is saved within 2 seconds of every
 change and comes back after a power cut.
@@ -193,6 +197,7 @@ mtg_esp_mini/page.h             the phone page
 mtg_esp_mini/ota.cpp/.h         updates over Wi-Fi
 mtg_esp_mini/certs.h            root certificates for GitHub (tools/make_certs.py)
 mtg_esp_mini/planes.c/.h        Planechase cards
+mtg_esp_mini/icon.h             the icon (made by tools/make_icon.py)
 web/index.html                  the web installer page (GitHub Pages)
 table7/                         the optional 7" table display
 test/                           runs the game code and page on a PC

@@ -570,7 +570,7 @@ tag is the same number with a v (`v0.1.04`).
   - Tested with the stand-in for Scryfall in `test_page.py`. **Works against the
     real Scryfall** (the user, on a 0.1.19 board, 2026-12-22).
 
-- 0.1.20: not pushed, built or released yet. Page only, for boards and the app; saved data kept.
+- 0.1.20: pushed to `main` 2026-12-22, not built or released yet. For boards and the app; saved data kept.
   - **Planechase: "Full card on Scryfall"** under each plane or phenomenon
     (the user's ask). planes.c has the printed names but only summaries of
     the rules, so the link opens the printed card in a new tab. Needs
@@ -579,6 +579,18 @@ tag is the same number with a v (`v0.1.04`).
   - **Planechase: "How to play"** (the user's ask): a fold-out at the top of
     the section, `#pchow` in page.h, outside `#pc` so the 5 s refresh
     doesn't close it.
+  - **Full screen** at the top of the page (the user's ask: hide the address
+    bar). Android and iPad: a tap switches it; the browser may leave full
+    screen when a question or another tab opens, so tap again. iPhones don't
+    allow it, so the tap explains Share > Add to Home Screen. Hidden in the
+    app's own screen and when opened from a home screen icon. Code: `fsTap`,
+    `fsDraw` in page.h.
+  - **New icon** (the user picked it): a five-color ring around 40 on a fan of
+    cards. Our own drawing: Wizards' fan policy doesn't allow their logos.
+    `tools/make_icon.py` makes `icon.h` (served at `/icon.png` by the board
+    and the app) and the Android app's icon, from one drawing.
+  - Checked on a PC only: the .ino's `/icon.png` answer and the Android icon
+    files haven't been compiled yet.
   - Link checked in `test_page.py` with a stand-in. **Not tried against the
     real Scryfall yet.**
 
@@ -610,6 +622,9 @@ table7/README.md. Its version (`TABLE7_VERSION`) counts separately.
 000000. Build or release 0.1.20, then on a phone with internet: Setup > Game
    options > Planechase on, Table tab > Full card on Scryfall: opens that
    plane's own card. Same in the Android app (opens the phone's browser).
+   Full screen on an Android phone; on an iPhone, Add to Home Screen: the
+   ring icon shows and the game opens with no address bar. The app's new
+   icon on the Android host.
 00000. Card lookup works on a 0.1.19 board (2026-12-22). Still to check
    against the real Scryfall: card lookup in the Android app (opens the
    phone's browser), and the 0.1.18 commander box: type, pick, Save.

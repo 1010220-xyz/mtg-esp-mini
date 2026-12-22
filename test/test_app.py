@@ -166,6 +166,8 @@ def page(d, shots):
         hp.goto(a.url + "/")
         hp.wait_for_selector("#tbl .t")
         assert hp.get_attribute("text=Stop hosting", "href") == "mtgesp://stop"
+        assert not hp.locator("#fs").is_visible() and pg.locator("#fs").is_visible()     # the app's own screen has no address bar
+        assert pg.request.get(a.url + "/icon.png").body()[:4] == b"\x89PNG"
         hp.evaluate("for(let k=0;k<7;k++)act('p=1&d=-1');act('p=6&d=1');act('p=6&d=1')")
         hp.wait_for_timeout(700)
         hp.screenshot(path=os.path.join(shots or d, "host-landscape.png"))
