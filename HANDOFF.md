@@ -647,8 +647,8 @@ tag is the same number with a v (`v0.1.04`).
   - Tested on a PC: finding, the relay, host lost and back (`join` in
     `test_app.py`, with `test/JoinHost.java`). **The Android screens and
     network picking (MainActivity.java), the camera (ScanView.java) and joining
-    a hotspot from its code compile, but haven't been run on a phone
-    yet.**
+    a hotspot from its code compile. Joining a board's game works on the
+    user's phone (2026-12-22); the camera and hotspot codes aren't tried yet.**
   - One seat-tap check in `test_page.py` (7 players) failed once and passed on
     the rerun: it waits only 250 ms per tap.
 
@@ -681,8 +681,9 @@ table7/README.md. Its version (`TABLE7_VERSION`) counts separately.
 0.1.22** (the user runs Actions > Release, or asks Claude to). The board only
 gets small page changes from it.
 
-A. 0.1.22 test app on a second phone (uninstall the old app first), Join a
-   game with:
+A. 0.1.22 test app: **joining a board's game works** (the user, 2026-12-22;
+   not said whether on home Wi-Fi or the board's hotspot). Still to check,
+   Join a game with:
    1. a board on home Wi-Fi: listed, and how long the search takes;
    2. a board's hotspot with mobile data on: the game and card lookup work;
    3. another phone hosting on Wi-Fi: from the list, and Scan the host's code;
