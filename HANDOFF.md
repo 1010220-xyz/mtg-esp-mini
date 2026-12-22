@@ -12,7 +12,11 @@ one phone page, hosted by either of two things:
 
 Both use the same game.cpp, api.cpp, planes.c and page.h, so check a change
 to any of those for both. The CrowPanel / Miner version (MTG_knobby) is
-now secondary: work on it only when the user asks.
+now secondary and **stays as it is** (the user's decision, 2026-12-22):
+nothing from here goes into it.
+
+Optional extra: `table7/`, firmware that makes the CrowPanel 7" a table
+display for a game hosted here. It's in this repo, not in MTG_knobby.
 
 Screenless MTG life counter (commander, 1 to 10 players) for the ESP32-C3
 SuperMini. The board runs a Wi-Fi hotspot, can also join home Wi-Fi, and
@@ -526,6 +530,29 @@ tag is the same number with a v (`v0.1.04`).
     numbers are in `drawTable` (`fs`).
   - Tested: `test_page.py` (box covers the number and clears the name for
     2-10 players in landscape; taps just inside and outside it).
+
+## 7" table display (table7/)
+
+**0.1.0: written, never compiled or run on the board** (2026-12-22). Read
+table7/README.md. Its version (`TABLE7_VERSION`) counts separately.
+- Reads `/state` once a second like a phone and draws it. Read-only on
+  purpose. No change to the board, the app or page.h, so no new
+  `MINI_VERSION`; works with hosts from 0.1.17.
+- Finds the game: last address, gateway (a host's own hotspot), magic.local,
+  then every address on its network (8080 and 80). Joins the saved Wi-Fi,
+  then the strongest `MTG-Mini-` hotspot with the default password.
+- Built with Actions > Build 7-inch Table Display; not in Release. Its files
+  must never end in `-update.bin` (C3 boards would install them).
+- Same flash layout as MTG-ESP cp52 on the 7". Storage name `mtgtable`.
+- Tested on a PC: `test/test_table.py` (seats equal to the phone page's for
+  all 60 tables, broken answers, only changed seats redrawn, 1-10 players,
+  Game B). `display.cpp` and `panel.h` were only checked for typos against
+  stand-in headers.
+- First build: watch for compile errors in display.cpp / panel.h. On the
+  board: colours right (red/blue not swapped), touch, picture steady while
+  Wi-Fi is busy, finds a C3 hotspot by itself, finds the Android app on
+  house Wi-Fi, comes back after the host restarts, Wi-Fi setup page.
+- Ideas: updates over Wi-Fi, a QR code to join.
 
 ## Next steps
 

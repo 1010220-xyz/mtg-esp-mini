@@ -178,6 +178,7 @@ mtg_esp_mini/ota.cpp/.h         updates over Wi-Fi
 mtg_esp_mini/certs.h            root certificates for GitHub (tools/make_certs.py)
 mtg_esp_mini/planes.c/.h        Planechase cards
 web/index.html                  the web installer page (GitHub Pages)
+table7/                         the optional 7" table display
 test/                           runs the game code and page on a PC
 ```
 
@@ -186,6 +187,7 @@ Tests run without a board:
 ```
 ./test/build.sh                 # builds test/mini-host from the real game code
 python3 test/test_game.py       # game rules
+python3 test/test_table.py      # 7" table display (needs node)
 python3 test/test_page.py       # phone page in headless Chrome (needs playwright)
 python3 test/serve.py           # try the page yourself at http://localhost:8080
 ```
@@ -204,6 +206,12 @@ works, but Pages may refuse to publish from a tag. First time only: under
 
 An Android phone can host the game instead of a board: see
 [android/README.md](android/README.md).
+
+## 7" table display (optional)
+
+An Elecrow CrowPanel 7" can show the whole table's life totals while the
+game runs on a board or an Android phone: see
+[table7/README.md](table7/README.md).
 
 ## License
 

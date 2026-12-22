@@ -2,6 +2,7 @@ build/
 dist/
 test/mini-host
 test/app-host
+test/table-host
 android/.gradle/
 android/app/.cxx/
 __pycache__/

@@ -22,6 +22,8 @@ jobs:
         run: ./test/build.sh
       - name: Game rules
         run: python3 test/test_game.py
+      - name: 7-inch table display
+        run: python3 test/test_table.py
       - name: Phone page (headless Chrome)
         run: |
           pip install playwright opencv-python-headless

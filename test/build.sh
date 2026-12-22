@@ -15,3 +15,7 @@ gcc $FLAGS -c $APP/qrcodegen.c -o qr.o
 g++ -std=c++17 $FLAGS -I$APP -I../mtg_esp_mini ../mtg_esp_mini/game.cpp ../mtg_esp_mini/api.cpp $APP/app_core.cpp planes.o qr.o app_host.cpp -pthread -o app-host
 rm -f planes.o qr.o
 echo "built test/app-host"
+
+# the 7" table display's reading and drawing code (table7/)
+g++ -std=c++11 $FLAGS ../table7/table.cpp table_host.cpp -o table-host
+echo "built test/table-host"
