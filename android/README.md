@@ -11,6 +11,11 @@ their browser. Android 8 or newer.
   password). Two codes: join the Wi-Fi, then open the game. How many phones
   can join depends on the host phone.
 
+The back button goes to the table (from the join codes, another tab or an
+open window). It doesn't go from the table back to the join codes: tap
+**Join** at the top. On the table, one press shows a message and a second
+within 2 seconds leaves the app; hosting keeps running.
+
 Hosting carries on with the screen locked. Stop it from the app or its
 notification; the game is saved. The first time you host, the app asks to be
 left out of battery saving; if you skipped that and hosting cuts out, set its
@@ -31,7 +36,7 @@ Without a signing key each build has a new throwaway key, so the old app
 must be uninstalled first (its saved game goes too). To keep saves across
 updates, make a key once and keep a copy somewhere safe:
 
-    keytool -genkeypair -keystore mini.keystore -alias mini -keyalg RSA -keysize 3072 -validity 20000
+    keytool -genkeypair -keystore mini.keystore -alias mini -keyalg RSA -keysize 3072 -validity 20000 -dname "CN=MTG-ESP Mini"
     base64 -w0 mini.keystore
 
 Add two repository secrets: `ANDROID_KEYSTORE` (the base64 text) and

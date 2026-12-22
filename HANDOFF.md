@@ -453,8 +453,9 @@ tag is the same number with a v (`v0.1.04`).
 
 - 0.1.16: **released** (v0.1.16, commit 738dc39, Release run 50968649133:
   first release with the `.apk`). Installed on the user's Android phone:
-  landscape looks better there and on phones that joined. Not reported yet:
-  a board on 0.1.16, the back button, hotspot hosting, a long screen lock.
+  landscape looks better there and on phones that joined. The back
+  button works as meant there (user, 2026-12-21; see below). Not reported
+  yet: a board on 0.1.16, hotspot hosting, a long screen lock.
   **Phone on its side** (the user: tiles not sized
   right, too much at the top). Board and app page.
   - Landscape phones (`LAND`, same test in the CSS): title row and tabs
@@ -479,9 +480,13 @@ tag is the same number with a v (`v0.1.04`).
     the number (`.mid`, the user's ask) open the seat's sheet;
     all the rest is -1 (left half) / +1 (right half). The table is also
     taller with 7+ players. (0.1.17 made this the same on every seat.)
-  - **App back button**: closes an open window, else goes to the Table tab
-    (also from the join codes); on the Table, two presses within 2 s
-    leave the app (hosting keeps running). `appBack()` in page.h,
+  - **App back button** (confirmed on the user's phone): from the join
+    codes it goes to the table. It's one way: from the table, back does
+    not return to the join codes (the user is fine with that; use "Join"
+    at the top). On the table the first press stays there and shows "Press
+    back again to leave. Hosting keeps running."; a second press within 2 s
+    leaves the app, still hosting. It also closes an open window, and
+    goes to the table from the other tabs. `appBack()` in page.h,
     `onBackPressed` in MainActivity.java.
   - **Releases include the Android app** (the user's ask): release.yml
     also runs build-android.yml and attaches `mtg-esp-mini-v<ver>.apk`; it's
@@ -493,7 +498,7 @@ tag is the same number with a v (`v0.1.04`).
     could drop the keyboard and lose a quick Enter (and failed GitHub's
     page test now and then). Now it redraws only when the list changed.
   - Tested: `test_page.py` (landscape, 2-10 players; tap totals; thin
-    seats; appBack), `test_app.py`. The back button itself needs a phone.
+    seats; appBack), `test_app.py`.
 
 - 0.1.17: not built yet. **Same shaded tap areas on every seat** (the
   user's ask for landscape; done on all seats so there's one rule). Page
@@ -515,9 +520,7 @@ tag is the same number with a v (`v0.1.04`).
 0001. Offer the permanent signing key for the app (android/README.md). The
    user put it off on 2026-12-21. Until then every app update means
    uninstalling it, which erases its saves.
-0000. Android app, still to check on phones: the back button (join codes
-   -> table, two presses to leave);
-   hosting on the hotspot with an iPhone and an Android joining;
+0000. Android app, still to check on phones: hosting on the hotspot with an iPhone and an Android joining;
    lock the host for 10 minutes while others play; stop and start again
    (game comes back); how many phones the hotspot takes.
 000. Build 0.1.14: Game → + Add a player mid-game at seat 2 or 3: lives,
