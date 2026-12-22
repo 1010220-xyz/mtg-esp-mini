@@ -451,7 +451,11 @@ tag is the same number with a v (`v0.1.04`).
   - iPhone as host: not started. It would have to stay on screen; GPL and
     the App Store is an open question.
 
-- 0.1.16: not built yet. **Phone on its side** (the user: tiles not sized
+- 0.1.16: **released** (v0.1.16, commit 738dc39, Release run 50968649133:
+  first release with the `.apk`). Installed on the user's Android phone:
+  landscape looks better there and on phones that joined. Not reported yet:
+  a board on 0.1.16, the back button, hotspot hosting, a long screen lock.
+  **Phone on its side** (the user: tiles not sized
   right, too much at the top). Board and app page.
   - Landscape phones (`LAND`, same test in the CSS): title row and tabs
     share one slim row (title hidden), and the table fills all the height
@@ -474,7 +478,7 @@ tag is the same number with a v (`v0.1.04`).
     user: area too small): the shaded name strip and the shaded middle of
     the number (`.mid`, the user's ask) open the seat's sheet;
     all the rest is -1 (left half) / +1 (right half). The table is also
-    taller with 7+ players. Wider seats work as before.
+    taller with 7+ players. (0.1.17 made this the same on every seat.)
   - **App back button**: closes an open window, else goes to the Table tab
     (also from the join codes); on the Table, two presses within 2 s
     leave the app (hosting keeps running). `appBack()` in page.h,
@@ -491,10 +495,28 @@ tag is the same number with a v (`v0.1.04`).
   - Tested: `test_page.py` (landscape, 2-10 players; tap totals; thin
     seats; appBack), `test_app.py`. The back button itself needs a phone.
 
+- 0.1.17: not built yet. **Same shaded tap areas on every seat** (the
+  user's ask for landscape; done on all seats so there's one rule). Page
+  only.
+  - The shaded name strip and the shaded box behind the whole life number
+    (`.mid`, was smaller than the number) open the seat's sheet. Anywhere
+    else: left half -1, right half +1. Before, wide seats had no shading
+    and the number's whole column opened the sheet.
+  - Thin seats (`.th`, under 110 px): the box hugs the number and the -/+
+    marks are smaller, at the edges, so the box never covers them.
+  - Name strip height is `--nh`: 34 px, 26 px in landscape; the same
+    numbers are in `drawTable` (`fs`).
+  - Tested: `test_page.py` (box covers the number and clears the name for
+    2-10 players in landscape; taps just inside and outside it).
+
 ## Next steps
 
-0000. Build the Android app (ask first), install it, and check: hosting on
-   Wi-Fi; hosting on the hotspot with an iPhone and an Android joining;
+0001. Offer the permanent signing key for the app (android/README.md). The
+   user put it off on 2026-12-21. Until then every app update means
+   uninstalling it, which erases its saves.
+0000. Android app, still to check on phones: the back button (join codes
+   -> table, two presses to leave);
+   hosting on the hotspot with an iPhone and an Android joining;
    lock the host for 10 minutes while others play; stop and start again
    (game comes back); how many phones the hotspot takes.
 000. Build 0.1.14: Game → + Add a player mid-game at seat 2 or 3: lives,

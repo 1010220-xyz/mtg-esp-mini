@@ -29,7 +29,7 @@ nav button.on{background:#2e6b8a}
 #top{display:flex;align-items:stretch;position:sticky;top:0;z-index:3;background:#15151f}
 nav{flex:1;order:1;position:static;padding:4px 0 0 6px}nav button{padding:6px 0}
 header{order:2;padding:0 12px;gap:12px}header b{display:none}#gsw button{padding:4px 10px}
-#tbl{margin:3px auto}.card .big{font-size:min(36vw,38vh)}}
+#tbl{margin:3px auto}.t{--nh:26px!important}.card .big{font-size:min(36vw,38vh)}}
 .t{position:absolute;border:1px solid #000;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .t.out{opacity:.35}.t.me{box-shadow:inset 0 0 0 3px #fff}
 .t .n{position:absolute;top:3px;left:0;right:0;text-align:center;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
@@ -46,10 +46,13 @@ header{order:2;padding:0 12px;gap:12px}header b{display:none}#gsw button{padding
 /* keep the faint -/+ marks level with the number when the name pushes it up */
 .t.hc .pm{bottom:16px}.t.nw.hc .pm{bottom:26px}.card .cm{font-size:15px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .t .l{position:relative}
-/* thin seats: the name strip is a button (THN px high), the rest is all -1 / +1 */
-.t.th .n{top:0;height:34px;line-height:34px;background:rgba(0,0,0,.2);border-bottom:1px solid rgba(0,0,0,.35)}
-.mid{display:none}.t.th .l{z-index:0}.t.th .mid{display:block;position:absolute;z-index:-1;left:50%;top:50%;width:.85em;height:1.25em;transform:translate(-50%,-50%);border-radius:.25em;background:rgba(0,0,0,.16)}
-.t.th{padding-top:34px}.t.th .pm{top:34px}
+/* the shaded parts of a seat open its sheet: the name strip (--nh high) and the box behind the whole life number; the rest is -1 / +1 */
+.t{--nh:34px;padding-top:var(--nh)}
+.t .n{top:0;height:var(--nh);line-height:var(--nh);background:rgba(0,0,0,.2);border-bottom:1px solid rgba(0,0,0,.35)}
+.t .l{z-index:0}.t .mid{position:absolute;z-index:-1;left:-.07em;right:-.07em;top:-.08em;bottom:-.08em;border-radius:.2em;background:rgba(0,0,0,.16)}
+.t .pm{top:var(--nh)}
+/* thin seats (7+ players, phone upright): the box hugs the number, and the -/+ marks sit at the edges, clear of it */
+.t.th .l{min-width:2ch}.t.th .mid{left:-2px;right:-2px}.t.th .pm{font-size:17px;padding:0 2px}
 /* the total of a group of taps, just under the life number (beside it on the seat's sheet) */
 .tg{position:absolute;left:50%;top:100%;transform:translateX(-50%);z-index:1;pointer-events:none;background:rgba(0,0,0,.82);color:#fff;border-radius:11px;padding:3px 9px;font-size:17px;line-height:1;font-weight:800;font-style:normal;white-space:nowrap}
 .tg::after{content:attr(data-v)}.tg[data-v=""]{display:none}
@@ -112,7 +115,7 @@ canvas{width:100%;background:#0b0b16;border-radius:8px}
 <div id="top"><header><b>MTG-ESP Mini</b><span id="gsw"></span><span id="hl"><a id="wl" href="/wifi">Wi-Fi</a></span></header>
 <nav id="nav"><button data-t="table">Table</button><button data-t="me">Me</button><button data-t="game">Game</button><button data-t="tools">Tools</button><button data-t="setup">Setup</button></nav></div>
 
-<div id="p-table"><div id="tbl"></div><div id="rotb"></div><p class="hint">Tap left of a life total for −1, right of it for +1. Tap the number (its shaded middle or the name, when seats are narrow) for damage, counters, name, colour and result. Tap the timer bar to pass the turn.</p></div>
+<div id="p-table"><div id="tbl"></div><div id="rotb"></div><p class="hint">Tap the left half of a seat for −1, the right half for +1. Tap the shaded number or name for damage, counters, name, colour and result. Tap the timer bar to pass the turn.</p></div>
 <div id="p-me"><div id="mev"></div></div>
 
 <div id="p-turn" class="sec"><h3>Turn</h3>
@@ -305,19 +308,13 @@ function tileHTML(i,p){let b=cBadges(p);if(p.up>0)b.unshift('UC: pick!');else if
  return `<div class="n">${(S.active==i?'▶ ':'')+(i==me?'★ ':'')+esc(p.name)}${p.team?' ('+p.team+')':''}</div>
  <div class="l"><i class="mid"></i>${p.life}${tgEl(i)}</div><div class="tm">${t}</div><div class="bd">${b.join(' · ')}</div>
  <div class="pm" style="left:0">−</div><div class="pm" style="right:0">+</div>${cmdrs(p).length?`<div class="cm">${cmdrLinks(p)}</div>`:''}`;}
-/* a tap on a seat: left of the life number takes 1, right of it adds 1,
-   on the number (its width, any height) opens the seat's sheet.
-   Thin seats (.th, 7+ players on an upright phone) have no room for three
-   zones side by side: the name strip on top and the shaded middle of the
-   number (.mid) open the sheet, and all the rest of the seat is -1 on its
-   left half, +1 on its right half. */
-const THN=34;   /* height of a thin seat's name strip */
-function tileTap(e,i){const t=e.currentTarget,l=t.querySelector('.l');if(!l)return sheet(i);
- const tr=t.getBoundingClientRect(),lr=l.getBoundingClientRect(),x=e.clientX;
- const th=t.classList.contains('th'),mid=(tr.left+tr.right)/2,y=e.clientY,m=t.querySelector('.mid').getBoundingClientRect();
- const d=th?(y<tr.top+THN||(x>=m.left&&x<=m.right&&y>=m.top&&y<=m.bottom)?0:x<mid?-1:1):x<lr.left?-1:x>lr.right?1:0;if(!d)return sheet(i);
- const f=document.createElement('div');f.className='fl';
- f.style.cssText=th?`${d<0?'left':'right'}:0;top:${THN}px;width:50%`:d<0?`left:0;width:${lr.left-tr.left}px`:`right:0;width:${tr.right-lr.right}px`;t.appendChild(f);
+/* a tap on a seat: the shaded parts (name strip, box behind the number) open
+   the seat's sheet; anywhere else is -1 on the left half, +1 on the right */
+function tileTap(e,i){const t=e.currentTarget,r=q=>t.querySelector(q).getBoundingClientRect();
+ const tr=t.getBoundingClientRect(),n=r('.n'),m=r('.mid'),x=e.clientX,y=e.clientY;
+ if(y<=n.bottom||(x>=m.left&&x<=m.right&&y>=m.top&&y<=m.bottom))return sheet(i);
+ const d=x<(tr.left+tr.right)/2?-1:1,f=document.createElement('div');f.className='fl';
+ f.style.cssText=`${d<0?'left':'right'}:0;top:${n.bottom-tr.top}px;width:50%`;t.appendChild(f);
  act('p='+i+'&d='+d);}
 const LAND=matchMedia('(orientation:landscape) and (max-height:520px) and (min-width:560px)');
 function drawTable(){const n=S.players.length,tb=$('tbl'),fl=rotOn(LY(n),n);
@@ -330,7 +327,7 @@ function drawTable(){const n=S.players.length,tb=$('tbl'),fl=rotOn(LY(n),n);
  let h='',sl=0,sr=W;lay.forEach(r=>{if(r[3]>=240&&n>1){if(r[0]==0)sl=Math.max(sl,r[2]*W/320);else sr=Math.min(sr,r[0]*W/320);}});
  for(let i=0;i<n;i++){const r=lay[i],p=S.players[i];let x=r[0]*W/320,w=r[2]*W/320,y,hh;
   if(r[3]>=240||n==1){y=0;hh=H;}else if(r[1]<120){y=0;hh=(H-ST)/2;}else{y=(H+ST)/2;hh=(H-ST)/2;}
-  const fs=Math.max(18,Math.min(w*(w<90?0.36:0.42),hh*0.42));   /* 9-10 seats: a bit smaller, wider -/+ zones */
+  const fs=Math.max(18,Math.min(w*(w<90?0.36:0.42),(hh-(land?26:34))*0.5));   /* 9-10 seats: a bit smaller, wider -/+ zones; 26 / 34 = --nh */
   h+=`<div class="t${p.out?' out':''}${i==me?' me':''}${cmdrs(p).length?' hc':''}${w<130?' nw':''}${w<110?' th':''}" onclick="tileTap(event,${i})" style="left:${x}px;top:${y}px;width:${w}px;height:${hh}px;background:${p.color};color:${p.text}">${tileHTML(i,p).replace('class="l"','class="l" style="font-size:'+fs+'px"').replace('class="n"','class="n" style="font-size:'+Math.max(12,Math.min(18,w/7))+'px"')}</div>`;}
  if(n>1)h+=`<div id="strip" class="bar" onclick="if(S.turn>0)act('pass=1')" style="top:${(H-ST)/2}px;height:${ST}px;left:${sl}px;width:${sr-sl}px">${stripTx()}</div>`;
  tb.innerHTML=h;}

@@ -76,15 +76,32 @@ def main():
                     pg.wait_for_timeout(150)
                     m = pg.evaluate("""()=>{const r=e=>document.querySelector(e).getBoundingClientRect(),t=r('#tbl'),v=r('#nav'),l=r('#hl');
                         return {top:t.top,bottom:t.bottom,h:t.height,nav:v.bottom,right:v.right,hl:l.left,wide:document.documentElement.scrollWidth,
+                        gray:[...document.querySelectorAll('#tbl .t')].map(e=>{const q=s=>e.querySelector(s).getBoundingClientRect(),m=q('.mid'),g=document.createRange();
+                            g.selectNodeContents([...e.querySelector('.l').childNodes].find(x=>x.nodeType==3));const w=g.getBoundingClientRect(),b=e.getBoundingClientRect();
+                            return m.left<=w.left&&m.right>=w.right&&m.top>=q('.n').bottom&&m.bottom<=b.bottom&&m.left-b.left>=8}),
                         clip:[...document.querySelectorAll('#tbl .t')].filter(e=>e.querySelector('.n').getBoundingClientRect().bottom>e.querySelector('.l').getBoundingClientRect().top+4).length}}""")
                     assert m["bottom"] <= h and m["top"] >= m["nav"] and m["h"] >= h * 0.8, (n, w, h, m)
-                    assert m["right"] <= m["hl"] and m["wide"] <= w and m["clip"] == 0, (n, w, h, m)
-                if n == 8:
+                    assert m["right"] <= m["hl"] and m["wide"] <= w and m["clip"] == 0 and all(m["gray"]), (n, w, h, m)
+                if n == 8:                                          # tap areas on their side: number and name open the seat
+                    pg.set_viewport_size({"width": 873, "height": 388})
+                    pg.wait_for_timeout(300)
                     shot("0-landscape")
+                    t_ = bbox(pg.locator("#tbl .t").nth(1))
+                    m_ = bbox(pg.locator("#tbl .t").nth(1).locator(".mid"))
+                    for x, y in ((m_["x"] + 3, m_["y"] + 5), (m_["x"] + m_["width"] - 3, m_["y"] + m_["height"] - 5), (t_["x"] + 6, t_["y"] + 8)):
+                        pg.mouse.click(x, y)
+                        assert pg.locator("#sheet").is_visible(), (x, y)
+                        pg.click("#sh button:has-text('Close')")
+                    pg.mouse.click(m_["x"] - 5, m_["y"] + 10)
+                    pg.wait_for_timeout(200)
+                    assert json.loads(get("/state"))["players"][1]["life"] == 39
+                    pg.mouse.click(m_["x"] + m_["width"] + 5, m_["y"] + 10)
+                    pg.wait_for_timeout(200)
+                    assert json.loads(get("/state"))["players"][1]["life"] == 40
             pg.set_viewport_size({"width": 390, "height": 844})
             get("/act?newgame=1&np=4&life=40")
             pg.wait_for_function("document.querySelectorAll('#tbl .t').length==4")
-            pg.wait_for_timeout(200)
+            pg.wait_for_timeout(3000)              # the last tap total goes away
             assert pg.evaluate("document.querySelector('#nav').getBoundingClientRect().top>=document.querySelector('header').getBoundingClientRect().bottom")
 
             # Tap totals: a group of taps adds up under the number, then goes away
@@ -93,7 +110,7 @@ def main():
 
             def tap_tile(i, plus):
                 pg.evaluate("""([i,plus])=>{const t=document.querySelectorAll('#tbl .t')[i],r=t.getBoundingClientRect();
-                    tileTap({currentTarget:t,clientX:plus?r.right-4:r.left+4},i)}""", [i, plus])
+                    tileTap({currentTarget:t,clientX:plus?r.right-4:r.left+4,clientY:r.bottom-6},i)}""", [i, plus])
             assert tot(0) == ""
             for _ in range(7):
                 tap_tile(0, False)
@@ -133,14 +150,18 @@ def main():
                 pg.wait_for_function("n=>document.querySelectorAll('#tbl .t').length==n", arg=n)
                 pg.wait_for_timeout(200)
                 r = pg.evaluate("(()=>{const r=document.querySelectorAll('#tbl .t')[1].getBoundingClientRect();return [r.left,r.top,r.width,r.height]})()")
-                assert pg.locator("#tbl .t.th").count() >= n - 1 and r[3] >= 190, (n, r)
-                for fx, fy, life in ((0.46, 0.85, 39), (0.05, 0.95, 38), (0.54, 0.3, 39), (0.95, 0.585, 40), (0.2, 0.585, 39), (0.8, 0.585, 40)):
+                assert r[3] >= 190, (n, r)
+                for fx, fy, life in ((0.46, 0.85, 39), (0.05, 0.95, 38), (0.54, 0.3, 39), (0.95, 0.585, 40), (0.05, 0.585, 39), (0.95, 0.4, 40)):
                     pg.mouse.click(r[0] + r[2] * fx, r[1] + r[3] * fy)
                     pg.wait_for_timeout(250)
                     assert json.loads(get("/state"))["players"][1]["life"] == life, (n, fx, fy)
                     assert not pg.locator("#sheet").is_visible()
                 m = bbox(pg.locator("#tbl .t").nth(1).locator(".mid"))        # the middle of the number opens the sheet
-                assert m["width"] <= r[2] * 0.4 and m["width"] >= 22 and m["height"] >= 32, (n, m)
+                marks = pg.evaluate("""()=>[...document.querySelectorAll('#tbl .t')].map(e=>{const m=e.querySelector('.mid').getBoundingClientRect(),
+                    w=x=>{const g=document.createRange();g.selectNodeContents(x);return g.getBoundingClientRect()},[a,b]=[...e.querySelectorAll('.pm')].map(w),t=w([...e.querySelector('.l').childNodes].find(x=>x.nodeType==3));
+                    return a.right<=m.left&&b.left>=m.right&&m.left<=t.left&&m.right>=t.right})""")
+                assert all(marks), (n, marks)                                  # the box covers the number, not the -/+ marks
+                assert m["width"] <= r[2] * 0.75 and m["height"] >= 28, (n, m)
                 pg.mouse.click(m["x"] + m["width"] / 2, m["y"] + m["height"] / 2)
                 assert pg.locator("#sheet").is_visible()
                 pg.click("#sh button:has-text('Close')")
@@ -211,6 +232,9 @@ def main():
                 lb = bbox(pg.locator("#tbl .t").nth(k).locator(".l"))
                 x = {"left": (tb["x"] + lb["x"]) / 2, "right": (lb["x"] + lb["width"] + tb["x"] + tb["width"]) / 2,
                      "mid": lb["x"] + lb["width"] / 2}[where]
+                if where == "mid":                                  # the shaded number
+                    pg.mouse.click(x, lb["y"] + lb["height"] / 2)
+                    return pg.wait_for_timeout(300)
                 pg.mouse.click(x, tb["y"] + tb["height"] - 8)       # low on the tile, under the number
                 pg.wait_for_timeout(300)
             side(0, "left"); side(0, "left")
