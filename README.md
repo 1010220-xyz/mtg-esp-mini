@@ -177,6 +177,9 @@ effect, because the board may be running from its second slot.
 - Two games on one board (Game A / Game B).
 - No Table Sync with other boards, because the phones are the controllers.
 - Interplanar Tunnel: you choose the next plane on the phone.
+- Planechase cards show a short summary. **Full card on Scryfall** under
+  each one opens the printed card (the phone needs internet). **How to
+  play** at the top of the section explains the rules and buttons.
 - The hotspot is on by default, including while connected to home Wi-Fi
   (it can be set to turn off while on home Wi-Fi).
 

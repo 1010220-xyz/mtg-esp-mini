@@ -756,6 +756,26 @@ def main():
             pg.wait_for_selector("#p-plane #pc .plane")
             pb = bbox(pg.locator("#p-plane"))
             assert pb["y"] > bbox(pg.locator("#p-turn"))["y"]      # under the Turn section
+            # How to play: closed at first, stays open through the 5 s refresh
+            assert not pg.locator("#pchow ul").is_visible()
+            pg.click("#pchow summary")
+            pg.wait_for_timeout(5500)
+            assert pg.locator("#pchow ul").is_visible() and "first roll each turn is free" in pg.inner_text("#pchow")
+            shot("6b-planechase-how-to")
+            pg.click("#pchow summary")
+            # each card links to its printed card on Scryfall
+            names = [c["name"] for c in json.loads(get("/plane"))["cards"]]
+            links = pg.locator("#pc .plane a:has-text('Full card on Scryfall')")
+            assert links.count() == len(names)
+            for k, n in enumerate(names):
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(links.nth(k).get_attribute("href")).query)["q"]
+                assert q == ['!"%s" s:opca include:extras' % n], q
+            q = pg.evaluate("""()=>{const d=document.createElement('div');d.innerHTML=`<a href="${esc(PSF("Norn's Dominion"))}">x</a>`;return d.firstChild.href;}""")
+            assert urllib.parse.parse_qs(urllib.parse.urlparse(q).query)["q"] == ['!"Norn\'s Dominion" s:opca include:extras'], q
+            with pg.context.expect_page() as pop:
+                links.first.click()
+            assert pop.value.url.startswith("https://scryfall.com/search?q=!"), pop.value.url
+            pop.value.close()
             pg.click("#pc button:has-text('Counters')")
             pg.wait_for_timeout(300)
             shot("6a-table-planechase")

@@ -95,6 +95,7 @@ select,input{padding:8px;border-radius:8px;border:0;font-size:16px}
 .pal button{height:52px;font-size:11px;padding:2px;border:2px solid #000;text-shadow:0 0 3px #000}
 .num{min-width:44px;text-align:center;font-size:20px;font-weight:800}
 .lbl{min-width:118px;font-size:14px}
+#pchow{margin:4px 0;font-size:14px;line-height:1.35}#pchow summary{color:#80cbc4;padding:8px 0;cursor:pointer}#pchow ul{margin:0;padding-left:18px}#pchow li{margin:6px 0}
 .plane{background:#0b0b16;border-radius:10px;padding:10px;margin:6px 0}
 .plane b{font-size:17px}.plane i{display:block;font-size:12px;opacity:.7;margin:2px 0 6px}
 .plane p{margin:4px 0;font-size:14px;line-height:1.35}.plane .ch{color:#ffc93c}
@@ -128,7 +129,17 @@ canvas{width:100%;background:#0b0b16;border-radius:8px}
 <div class="row"><button class="go" onclick="act('timer=start')">Start timer</button><button onclick="act('timer=pause')" id="pz">Pause</button><button class="warn" onclick="if(confirm('Stop the timer?'))act('timer=stop')">Stop</button></div>
 <div class="row"><button id="trk" onclick="act('tracker='+(S&&S.tracker?0:1))">Turn Tracker</button></div></div>
 <!-- Table tab, under Turn, only when Setup > Game options > Planechase is on -->
-<div id="p-plane" class="sec" style="display:none"><h3>Planechase <span style="opacity:.6;font-size:12px">(shared deck)</span></h3><div id="pc"></div></div>
+<div id="p-plane" class="sec" style="display:none"><h3>Planechase <span style="opacity:.6;font-size:12px">(shared deck)</span></h3>
+<details id="pchow"><summary>How to play</summary><ul>
+<li>Play Magic as usual. The plane showing affects <b>everyone</b>. On its card, "you" is the player whose turn it is.</li>
+<li>In your main phase, with nothing waiting to resolve, you may tap <b>Roll</b>. The first roll each turn is free, the second costs 1 mana, the third 2, and so on. The button shows the cost; pay it from your own lands.</li>
+<li><b>Blank</b> (4 in 6): nothing happens.</li>
+<li><b>CHAOS!</b> (1 in 6): do the yellow CHAOS line. The player who rolled makes the choices.</li>
+<li><b>Planeswalk</b> (1 in 6): the next card replaces this one by itself. Do anything it says happens when you arrive.</li>
+<li><b>Phenomenon</b>: a one-time event. Do what it says, then tap <b>Resolve</b> to move on.</li>
+<li>Tap <b>Planeswalk</b> only when a card tells you to. Use <b>Counters</b> for planes that collect them.</li>
+<li>The roll cost goes back to 0 when the turn is passed here. If you don't track turns, tap <b>Reset roll cost</b>.</li>
+</ul></details><div id="pc"></div></div>
 
 <div id="p-game"></div>
 
@@ -408,9 +419,11 @@ const MC=[['W','#f5ecc9','#000'],['U','#1e6fd9','#fff'],['B','#3a3a3a','#fff'],[
 function drawMana(){$('mana').innerHTML='<div class="mana">'+MC.map((c,k)=>`<div style="background:${c[1]};color:${c[2]}">${c[0]}<b>${mana[k]}</b><button onclick="mn(${k},-1)">−</button><button onclick="mn(${k},1)">+</button></div>`).join('')+
  '</div><div class="row" style="justify-content:center;margin-top:6px"><button onclick="mana=[0,0,0,0,0,0];mn(0,0)">Empty pool</button></div>';}
 function mn(k,d){mana[k]=Math.max(0,mana[k]+d);SS('knobbyMana',JSON.stringify(mana));drawMana();}
+/* the printed card on Scryfall (needs internet): this exact name in the Planechase Anthology planes set */
+const PSF=n=>SF('!"'+n+'" s:opca include:extras');
 function plane(op){(op?fetch('/act?plane='+op):Promise.resolve()).then(()=>fetch('/plane')).then(r=>r.json()).then(j=>{PC=j;drawPlane();});}
 function drawPlane(){if(!PC)return;const c0=PC.cards[0],ph=c0&&c0.phen;
- let h=PC.cards.map(c=>`<div class="plane"><b>${esc(c.name)}</b><i>${esc(c.type)}</i><p>${esc(c.text)}</p>${c.chaos?'<p class="ch">CHAOS: '+esc(c.chaos)+'</p>':''}</div>`).join('');
+ let h=PC.cards.map(c=>`<div class="plane"><b>${esc(c.name)}</b><i>${esc(c.type)}</i><p>${esc(c.text)}</p>${c.chaos?'<p class="ch">CHAOS: '+esc(c.chaos)+'</p>':''}<p><a href="${esc(PSF(c.name))}" target="_blank" rel="noopener" style="color:#80cbc4;display:inline-block;padding:6px 0">Full card on Scryfall</a> <span style="opacity:.6;font-size:12px">(needs internet)</span></p></div>`).join('');
  if(PC.tunnel&&PC.tunnel.length)h+='<div class="row">'+PC.tunnel.map(t=>`<button class="go" onclick="plane('pick&c=${t[0]}')">${esc(t[1])}</button>`).join('')+'</div>';
  h+=`<div class="res" style="font-size:15px">${esc(PC.status)}</div><div class="row">
  <button class="go ${ph?'dim':''}" onclick="${ph?'':'plane(\'roll\')'}">Roll (cost ${PC.cost})</button>

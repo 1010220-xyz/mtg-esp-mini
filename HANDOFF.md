@@ -557,7 +557,7 @@ tag is the same number with a v (`v0.1.04`).
   - Tests: boxes measured mid-redraw now wait (`bbox`), which caused the
     failed run on 578a96a.
 
-- 0.1.19: pushed to `main` 2026-12-22, not built or released yet. Page only, for boards and the app; saved data kept.
+- 0.1.19: tagged v0.1.19 2026-12-22; phone results not in yet. Page only, for boards and the app; saved data kept.
   - **Card lookup shows matches** (Tools; the user's ask: like the commander
     box, "top 4-6 options and finally just the option to search the term").
     3+ letters list up to six cards of any kind: the exact name first, then
@@ -569,6 +569,18 @@ tag is the same number with a v (`v0.1.04`).
     `clDraw`, `clSame` in page.h.
   - Tested with the stand-in for Scryfall in `test_page.py`. **Not tried
     against the real Scryfall yet.**
+
+- 0.1.20: not pushed, built or released yet. Page only, for boards and the app; saved data kept.
+  - **Planechase: "Full card on Scryfall"** under each plane or phenomenon
+    (the user's ask). planes.c has the printed names but only summaries of
+    the rules, so the link opens the printed card in a new tab. Needs
+    internet on the phone. Code: `PSF` in page.h; it searches
+    `!"<name>" s:opca include:extras` (the Planechase Anthology planes set).
+  - **Planechase: "How to play"** (the user's ask): a fold-out at the top of
+    the section, `#pchow` in page.h, outside `#pc` so the 5 s refresh
+    doesn't close it.
+  - Link checked in `test_page.py` with a stand-in. **Not tried against the
+    real Scryfall yet.**
 
 ## 7" table display (table7/)
 
@@ -595,7 +607,10 @@ table7/README.md. Its version (`TABLE7_VERSION`) counts separately.
 
 ## Next steps
 
-00000. Build or release 0.1.19, then on a phone with internet, against the
+000000. Build or release 0.1.20, then on a phone with internet: Setup > Game
+   options > Planechase on, Table tab > Full card on Scryfall: opens that
+   plane's own card. Same in the Android app (opens the phone's browser).
+00000. With 0.1.19 or later, on a phone with internet, against the
    real Scryfall: Tools > Card lookup: type "sol": matches appear, a tap
    opens the right card, the last option searches the text. Same in the
    Android app (opens the phone's browser). Also the 0.1.18 commander box:
